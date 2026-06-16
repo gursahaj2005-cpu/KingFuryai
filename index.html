@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KingFuryAI — Chat, Images & Video</title>
+  <meta name="description" content="KingFuryAI is an AI agent that answers questions, generates images, and creates videos." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-logo">👑</div>
+        <div class="brand-text">
+          <span class="brand-name">KingFury<span class="accent">AI</span></span>
+          <span class="brand-sub">Your AI Agent</span>
+        </div>
+      </div>
+
+      <button class="new-chat-btn" id="newChatBtn">
+        <span>+</span> New Session
+      </button>
+
+      <nav class="modes">
+        <p class="modes-label">Mode</p>
+        <button class="mode-item active" data-mode="chat">
+          <span class="mode-icon">💬</span> Chat / Q&amp;A
+        </button>
+        <button class="mode-item" data-mode="image">
+          <span class="mode-icon">🖼️</span> Image Generation
+        </button>
+        <button class="mode-item" data-mode="video">
+          <span class="mode-icon">🎬</span> Video Generation
+        </button>
+      </nav>
+
+      <div class="history">
+        <p class="modes-label">Recent</p>
+        <ul id="historyList" class="history-list"></ul>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="settings-btn" id="settingsBtn">⚙️ Settings</button>
+        <p class="footer-note">Powered by open AI endpoints</p>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main">
+      <header class="topbar">
+        <button class="icon-btn" id="menuToggle" aria-label="Toggle menu">☰</button>
+        <div class="topbar-title">
+          <h1 id="modeTitle">Chat / Q&amp;A</h1>
+          <p id="modeDesc">Ask anything — KingFuryAI will answer.</p>
+        </div>
+        <div class="status-dot" id="statusDot" title="Ready"></div>
+      </header>
+
+      <section class="conversation" id="conversation">
+        <!-- Welcome screen -->
+        <div class="welcome" id="welcome">
+          <div class="welcome-logo">👑</div>
+          <h2>Welcome to KingFury<span class="accent">AI</span></h2>
+          <p>An all-in-one AI agent. Ask questions, generate images, and create videos.</p>
+          <div class="suggestions" id="suggestions"></div>
+        </div>
+      </section>
+
+      <!-- Image options bar (hidden unless in image mode) -->
+      <div class="options-bar" id="imageOptions" hidden>
+        <label>Size
+          <select id="imageSize">
+            <option value="1024x1024">Square 1024</option>
+            <option value="1280x720">Landscape 1280×720</option>
+            <option value="720x1280">Portrait 720×1280</option>
+          </select>
+        </label>
+        <label>Style
+          <select id="imageStyle">
+            <option value="">Default</option>
+            <option value="photorealistic, ultra detailed, 4k">Photorealistic</option>
+            <option value="digital art, vibrant, trending on artstation">Digital Art</option>
+            <option value="anime style, studio quality">Anime</option>
+            <option value="3d render, octane, cinematic lighting">3D Render</option>
+          </select>
+        </label>
+      </div>
+
+      <!-- Video options bar -->
+      <div class="options-bar" id="videoOptions" hidden>
+        <label>Frames
+          <select id="videoFrames">
+            <option value="6">6 frames</option>
+            <option value="8" selected>8 frames</option>
+            <option value="12">12 frames</option>
+          </select>
+        </label>
+        <label>Speed
+          <select id="videoSpeed">
+            <option value="600">Slow</option>
+            <option value="400" selected>Normal</option>
+            <option value="200">Fast</option>
+          </select>
+        </label>
+      </div>
+
+      <footer class="composer">
+        <div class="composer-inner">
+          <textarea id="promptInput" rows="1" placeholder="Message KingFuryAI..."></textarea>
+          <button class="send-btn" id="sendBtn" aria-label="Send">
+            <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg>
+          </button>
+        </div>
+        <p class="composer-hint">KingFuryAI can make mistakes. Verify important info.</p>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Settings modal -->
+  <div class="modal-overlay" id="settingsModal" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Settings</h3>
+        <button class="icon-btn" id="closeSettings">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span>Video API Key (optional — for real text-to-video via Replicate)</span>
+          <input type="password" id="videoApiKey" placeholder="r8_..." />
+        </label>
+        <p class="field-hint">Leave blank to use the built-in animated frame generator (no key needed). Chat and image generation work without any key.</p>
+        <label class="field">
+          <span>Chat model</span>
+          <select id="chatModel">
+            <option value="openai">openai</option>
+            <option value="mistral">mistral</option>
+            <option value="llama">llama</option>
+          </select>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button class="primary-btn" id="saveSettings">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
