@@ -1,601 +1,481 @@
 /* ============================================================
-   KingFuryAI — front-end logic
-   - Chat / Q&A  -> text.pollinations.ai  (no key required)
-   - Image gen   -> image.pollinations.ai (no key required)
-   - Video gen   -> animated frame sequence (built-in, no key)
-                    or real text-to-video via Replicate if a key is set
+   KingFuryAI — frontend application
+   - SPA routing (home / workspace / pricing / account)
+   - Credit system (100 free, 1 per task) with localStorage
+   - Chat / Image / Video generation
+   - Razorpay subscription checkout (via secure backend)
+   Works with the backend (server.js) OR standalone (direct fallback).
    ============================================================ */
-
 (function () {
   "use strict";
 
-  // ---------- State ----------
-  const state = {
-    mode: "chat",
-    busy: false,
-    history: [], // {id, mode, title, messages:[{role, content, type}]}
-    current: null,
-    settings: loadSettings(),
+  // ---------------- Config / constants ----------------
+  const FREE_CREDITS = 100;
+  const COST_PER_TASK = 1;
+  const PLANS = {
+    monthly: { id: "monthly", label: "Pro Monthly", priceText: "$2", credits: 10000 },
+    yearly:  { id: "yearly",  label: "Pro Yearly",  priceText: "$15", credits: 100000 },
   };
 
-  // ---------- Element refs ----------
+  // ---------------- State ----------------
+  const store = {
+    get credits() { return Number(localStorage.getItem("kf_credits") ?? FREE_CREDITS); },
+    set credits(v) { localStorage.setItem("kf_credits", String(Math.max(0, v))); },
+    get plan() { return localStorage.getItem("kf_plan") || "Free"; },
+    set plan(v) { localStorage.setItem("kf_plan", v); },
+    get tasks() { return Number(localStorage.getItem("kf_tasks") ?? 0); },
+    set tasks(v) { localStorage.setItem("kf_tasks", String(v)); },
+    get ledger() { try { return JSON.parse(localStorage.getItem("kf_ledger")) || []; } catch { return []; } },
+    set ledger(v) { localStorage.setItem("kf_ledger", JSON.stringify(v.slice(0, 30))); },
+  };
+  // Initialise credits on first visit
+  if (localStorage.getItem("kf_credits") === null) store.credits = FREE_CREDITS;
+
+  const state = { mode: "chat", busy: false, sessions: [], current: null, serverCfg: null, pendingPlan: null };
+
   const $ = (id) => document.getElementById(id);
-  const conversation = $("conversation");
-  const welcome = $("welcome");
-  const promptInput = $("promptInput");
-  const sendBtn = $("sendBtn");
-  const statusDot = $("statusDot");
-  const modeTitle = $("modeTitle");
-  const modeDesc = $("modeDesc");
-  const suggestionsEl = $("suggestions");
-  const historyList = $("historyList");
-  const sidebar = $("sidebar");
+  const qsa = (s) => Array.from(document.querySelectorAll(s));
 
   const MODE_META = {
-    chat: {
-      title: "Chat / Q&A",
-      desc: "Ask anything — KingFuryAI will answer.",
-      placeholder: "Message KingFuryAI...",
-      suggestions: [
-        ["Explain quantum computing", "in simple terms with an example"],
-        ["Write a Python function", "to check if a number is prime"],
-        ["Plan a 3-day trip", "to Tokyo on a budget"],
-        ["Summarize", "the theory of relativity"],
-      ],
-    },
-    image: {
-      title: "Image Generation",
-      desc: "Describe an image and KingFuryAI will create it.",
-      placeholder: "Describe the image you want to generate...",
-      suggestions: [
-        ["A cyberpunk city", "at night, neon lights, rain"],
-        ["A cute robot", "watering plants, pixar style"],
-        ["Majestic lion", "in the savanna at golden hour"],
-        ["Futuristic sports car", "concept, studio lighting"],
-      ],
-    },
-    video: {
-      title: "Video Generation",
-      desc: "Describe a scene — KingFuryAI builds an animated video.",
-      placeholder: "Describe the video scene you want...",
-      suggestions: [
-        ["Waves crashing", "on a tropical beach at sunset"],
-        ["A spaceship", "flying through an asteroid field"],
-        ["Northern lights", "over snowy mountains"],
-        ["A blooming flower", "time-lapse, macro shot"],
-      ],
-    },
+    chat: { title: "Chat / Q&amp;A", desc: "Ask anything — KingFuryAI will answer.", placeholder: "Message KingFuryAI...",
+      suggestions: [["Explain quantum computing","in simple terms"],["Write a Python function","to check if a number is prime"],
+        ["Plan a 3-day trip","to Tokyo on a budget"],["Summarize","the theory of relativity"]] },
+    image: { title: "Image Generation", desc: "Describe an image and KingFuryAI creates it.", placeholder: "Describe the image you want...",
+      suggestions: [["A cyberpunk city","at night, neon, rain"],["A cute robot","watering plants, pixar style"],
+        ["Majestic lion","in the savanna at golden hour"],["Futuristic sports car","studio lighting"]] },
+    video: { title: "Video Generation", desc: "Describe a scene — KingFuryAI builds an animated clip.", placeholder: "Describe the video scene...",
+      suggestions: [["Waves crashing","on a tropical beach at sunset"],["A spaceship","through an asteroid field"],
+        ["Northern lights","over snowy mountains"],["A blooming flower","time-lapse macro"]] },
   };
 
-  // ---------- Init ----------
-  function init() {
+  // ---------------- Init ----------------
+  async function init() {
+    bindNav();
+    bindWorkspace();
+    bindPricing();
+    bindAccount();
+    bindCheckout();
+    renderCredits();
     renderSuggestions();
-    bindEvents();
-    loadHistory();
-    autoGrow();
+    loadSessions();
+    await loadServerConfig();
+    // open workspace if hash present
+    routeFromHash();
+    window.addEventListener("hashchange", routeFromHash);
   }
 
-  function bindEvents() {
-    sendBtn.addEventListener("click", handleSend);
-    promptInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) {
-        e.preventDefault();
-        handleSend();
-      }
-    });
-    promptInput.addEventListener("input", autoGrow);
+  async function loadServerConfig() {
+    try {
+      const r = await fetch("/api/config");
+      if (r.ok) state.serverCfg = await r.json();
+    } catch { state.serverCfg = null; } // standalone mode
+  }
 
-    document.querySelectorAll(".mode-item").forEach((btn) => {
-      btn.addEventListener("click", () => setMode(btn.dataset.mode));
-    });
+  // ---------------- Routing ----------------
+  function go(view) {
+    qsa(".view").forEach((v) => v.classList.remove("active"));
+    $("view-" + view).classList.add("active");
+    qsa(".nav-links a").forEach((a) => a.classList.toggle("active", a.dataset.nav === view));
+    window.scrollTo(0, 0);
+    if (view === "account") renderAccount();
+    location.hash = view;
+  }
+  function routeFromHash() {
+    const v = (location.hash || "#home").slice(1);
+    if ($("view-" + v)) go(v);
+  }
+  function bindNav() {
+    qsa("[data-nav]").forEach((el) => el.addEventListener("click", (e) => { e.preventDefault(); go(el.dataset.nav); $("wsSidebar").classList.remove("open"); }));
+    $("menuToggle").addEventListener("click", () => $("wsSidebar").classList.toggle("open"));
+  }
 
+  // ---------------- Credits ----------------
+  function renderCredits() {
+    const c = store.credits;
+    $("creditCount").textContent = c.toLocaleString();
+    $("creditCountSide").textContent = c.toLocaleString();
+    $("composerCredits").textContent = c.toLocaleString();
+    const badge = $("planBadge");
+    badge.textContent = store.plan;
+    badge.classList.toggle("pro", store.plan !== "Free");
+  }
+  function addLedger(text, delta) {
+    const l = store.ledger;
+    l.unshift({ text, delta, at: Date.now() });
+    store.ledger = l;
+  }
+  function chargeCredit(taskLabel) {
+    if (store.credits < COST_PER_TASK) return false;
+    store.credits = store.credits - COST_PER_TASK;
+    store.tasks = store.tasks + 1;
+    addLedger(taskLabel, -COST_PER_TASK);
+    renderCredits();
+    return true;
+  }
+  function grantCredits(amount, planLabel) {
+    store.credits = store.credits + amount;
+    store.plan = planLabel;
+    addLedger(`Purchased ${planLabel}`, +amount);
+    renderCredits();
+  }
+
+  // ---------------- Workspace ----------------
+  function bindWorkspace() {
+    $("sendBtn").addEventListener("click", handleSend);
+    $("promptInput").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); } });
+    $("promptInput").addEventListener("input", autoGrow);
+    qsa(".mode-item").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
     $("newChatBtn").addEventListener("click", newSession);
-    $("menuToggle").addEventListener("click", () => sidebar.classList.toggle("open"));
-
-    // settings modal
-    $("settingsBtn").addEventListener("click", openSettings);
-    $("closeSettings").addEventListener("click", closeSettings);
-    $("saveSettings").addEventListener("click", saveSettingsFromModal);
-    $("settingsModal").addEventListener("click", (e) => {
-      if (e.target.id === "settingsModal") closeSettings();
-    });
+    $("wsMenuToggle").addEventListener("click", () => $("wsSidebar").classList.toggle("open"));
   }
 
-  // ---------- Mode handling ----------
   function setMode(mode) {
     state.mode = mode;
-    const meta = MODE_META[mode];
-    modeTitle.innerHTML = meta.title;
-    modeDesc.textContent = meta.desc;
-    promptInput.placeholder = meta.placeholder;
-
-    document.querySelectorAll(".mode-item").forEach((b) =>
-      b.classList.toggle("active", b.dataset.mode === mode)
-    );
-
+    const m = MODE_META[mode];
+    $("modeTitle").innerHTML = m.title;
+    $("modeDesc").textContent = m.desc;
+    $("promptInput").placeholder = m.placeholder;
+    qsa(".mode-item").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
     $("imageOptions").hidden = mode !== "image";
     $("videoOptions").hidden = mode !== "video";
-
     renderSuggestions();
-    sidebar.classList.remove("open");
+    $("wsSidebar").classList.remove("open");
   }
 
   function renderSuggestions() {
-    const meta = MODE_META[state.mode];
-    suggestionsEl.innerHTML = "";
-    meta.suggestions.forEach(([title, sub]) => {
-      const el = document.createElement("button");
-      el.className = "suggestion";
-      el.innerHTML = `<strong>${escapeHtml(title)}</strong><span>${escapeHtml(sub)}</span>`;
-      el.addEventListener("click", () => {
-        promptInput.value = `${title} ${sub}`;
-        autoGrow();
-        handleSend();
-      });
-      suggestionsEl.appendChild(el);
+    const el = $("suggestions");
+    el.innerHTML = "";
+    MODE_META[state.mode].suggestions.forEach(([t, s]) => {
+      const b = document.createElement("button");
+      b.className = "suggestion";
+      b.innerHTML = `<strong>${esc(t)}</strong><span>${esc(s)}</span>`;
+      b.addEventListener("click", () => { $("promptInput").value = `${t} ${s}`; autoGrow(); handleSend(); });
+      el.appendChild(b);
     });
   }
 
-  // ---------- Send ----------
   async function handleSend() {
-    const text = promptInput.value.trim();
+    const text = $("promptInput").value.trim();
     if (!text || state.busy) return;
+
+    if (store.credits < COST_PER_TASK) {
+      toast("Out of credits! Upgrade to continue.", "err");
+      go("pricing");
+      return;
+    }
 
     ensureSession();
     hideWelcome();
     addMessage("user", text);
-    promptInput.value = "";
+    $("promptInput").value = "";
     autoGrow();
     setBusy(true);
 
     try {
       if (state.mode === "chat") await runChat(text);
       else if (state.mode === "image") await runImage(text);
-      else if (state.mode === "video") await runVideo(text);
+      else await runVideo(text);
+      // charge only after a task is produced successfully
+      chargeCredit(`${capitalize(state.mode)} task`);
     } catch (err) {
       console.error(err);
-      updateOrAddBot(`⚠️ Something went wrong: ${err.message || err}. Please try again.`);
+      addBot("⚠️ " + (err.message || "Something went wrong") + ". No credit was charged.");
     } finally {
       setBusy(false);
-      persistHistory();
+      persistSessions();
     }
   }
 
-  // ---------- Chat ----------
+  // ---- Chat ----
   async function runChat(text) {
     const bubble = addTypingBot();
-    const model = state.settings.chatModel || "openai";
-
-    // Build a short context from prior chat messages in this session
-    const msgs = (state.current.messages || [])
-      .filter((m) => m.type === "text")
-      .slice(-10)
+    const premium = store.plan !== "Free";
+    const history = (state.current.messages || []).filter((m) => m.type === "text").slice(-10)
       .map((m) => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+    const messages = [
+      { role: "system", content: "You are KingFuryAI, a professional, helpful AI assistant. Answer clearly and accurately." },
+      ...history,
+    ];
 
-    const payload = {
-      messages: [
-        { role: "system", content: "You are KingFuryAI, a helpful, knowledgeable AI assistant. Answer clearly and concisely." },
-        ...msgs,
-      ],
-      model,
-    };
-
+    let answer = "";
+    // Try backend first
     try {
-      const res = await fetch("https://text.pollinations.ai/", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+      const r = await fetch("/api/chat", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages, premium }),
       });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      const answer = (await res.text()).trim();
-      typeOut(bubble, answer || "I couldn't generate a response. Please try rephrasing.");
-      finalizeBotText(bubble, answer);
-    } catch (e) {
-      // Fallback to GET endpoint
-      try {
-        const url = "https://text.pollinations.ai/" + encodeURIComponent(text) + "?model=" + encodeURIComponent(model);
-        const res2 = await fetch(url);
-        const answer2 = (await res2.text()).trim();
-        typeOut(bubble, answer2);
-        finalizeBotText(bubble, answer2);
-      } catch (e2) {
-        throw new Error("Chat service unreachable");
-      }
+      if (r.ok) { answer = (await r.json()).text || ""; }
+      else throw new Error("backend");
+    } catch {
+      // Standalone fallback: call Pollinations directly
+      const r2 = await fetch("https://text.pollinations.ai/", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages, model: "openai" }),
+      });
+      answer = (await r2.text()).trim();
     }
+    if (!answer) throw new Error("Empty response from AI");
+    typeOut(bubble, answer);
+    recordBot(answer, "text");
   }
 
-  // ---------- Image ----------
+  // ---- Image ----
   async function runImage(text) {
     const style = $("imageStyle").value;
-    const size = $("imageSize").value.split("x");
-    const w = size[0], h = size[1];
-    const fullPrompt = style ? `${text}, ${style}` : text;
-    const seed = Math.floor(Math.random() * 1e9);
-    const url =
-      "https://image.pollinations.ai/prompt/" +
-      encodeURIComponent(fullPrompt) +
-      `?width=${w}&height=${h}&seed=${seed}&nologo=true`;
-
+    const [w, h] = $("imageSize").value.split("x");
+    const prompt = style ? `${text}, ${style}` : text;
     const { bubble, nameEl } = addBotShell();
     nameEl.textContent = "KingFuryAI · Image";
-    bubble.innerHTML = `<div class="typing"><span></span><span></span><span></span></div> Painting your image...`;
+    bubble.innerHTML = `<span class="typing"><span></span><span></span><span></span></span> Painting your image...`;
+
+    let url;
+    try {
+      const r = await fetch("/api/image", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt, width: w, height: h }) });
+      if (r.ok) url = (await r.json()).url; else throw new Error("backend");
+    } catch {
+      const seed = Math.floor(Math.random() * 1e9);
+      url = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + `?width=${w}&height=${h}&seed=${seed}&nologo=true`;
+    }
 
     await loadImage(url);
-
     bubble.innerHTML = "";
-    const img = document.createElement("img");
-    img.className = "gen-image";
-    img.src = url;
-    img.alt = text;
+    const img = document.createElement("img"); img.className = "gen-image"; img.src = url; img.alt = text;
     bubble.appendChild(img);
-
-    const actions = document.createElement("div");
-    actions.className = "media-actions";
-    actions.innerHTML =
-      `<a href="${url}" download="kingfuryai-image.png" target="_blank" rel="noopener">⬇ Download</a>` +
-      `<a href="${url}" target="_blank" rel="noopener">↗ Open</a>`;
-    const regen = document.createElement("button");
-    regen.textContent = "↻ Regenerate";
-    regen.addEventListener("click", () => { promptInput.value = text; handleSend(); });
+    const actions = document.createElement("div"); actions.className = "media-actions";
+    actions.innerHTML = `<a href="${url}" download="kingfuryai-image.png" target="_blank" rel="noopener">⬇ Download</a><a href="${url}" target="_blank" rel="noopener">↗ Open</a>`;
+    const regen = document.createElement("button"); regen.textContent = "↻ Regenerate";
+    regen.addEventListener("click", () => { $("promptInput").value = text; handleSend(); });
     actions.appendChild(regen);
     bubble.appendChild(actions);
-
-    recordBotMessage("[image] " + text, "image");
+    recordBot("[image] " + text, "image");
     scrollDown();
   }
 
-  // ---------- Video ----------
+  // ---- Video ----
   async function runVideo(text) {
-    if (state.settings.videoApiKey) {
-      try {
-        await runVideoReplicate(text, state.settings.videoApiKey);
-        return;
-      } catch (e) {
-        console.warn("Replicate video failed, falling back:", e);
-      }
-    }
-    await runVideoFrames(text);
-  }
-
-  // Built-in: generate N images and animate them on a canvas (no key required)
-  async function runVideoFrames(text) {
     const frameCount = parseInt($("videoFrames").value, 10) || 8;
     const speed = parseInt($("videoSpeed").value, 10) || 400;
-
     const { bubble, nameEl } = addBotShell();
     nameEl.textContent = "KingFuryAI · Video";
-    bubble.innerHTML = `<div class="typing"><span></span><span></span><span></span></div> Generating <span class="fc">0</span>/${frameCount} frames...`;
+    bubble.innerHTML = `<span class="typing"><span></span><span></span><span></span></span> Generating <span class="fc">0</span>/${frameCount} frames...`;
     const counter = bubble.querySelector(".fc");
-
-    const W = 640, H = 360;
-    const frames = [];
+    const W = 640, H = 360, frames = [];
     for (let i = 0; i < frameCount; i++) {
       const seed = 1000 + i * 7;
-      const motion = videoMotionPhrase(text, i, frameCount);
-      const url =
-        "https://image.pollinations.ai/prompt/" +
-        encodeURIComponent(motion) +
-        `?width=${W}&height=${H}&seed=${seed}&nologo=true`;
-      const img = await loadImage(url);
-      frames.push(img);
+      const motion = motionPhrase(text, i, frameCount);
+      const url = "https://image.pollinations.ai/prompt/" + encodeURIComponent(motion) + `?width=${W}&height=${H}&seed=${seed}&nologo=true`;
+      frames.push(await loadImage(url));
       if (counter) counter.textContent = String(i + 1);
     }
-
     bubble.innerHTML = "";
-    const canvas = document.createElement("canvas");
-    canvas.width = W; canvas.height = H;
-    canvas.className = "video-canvas";
+    const canvas = document.createElement("canvas"); canvas.width = W; canvas.height = H; canvas.className = "video-canvas";
     bubble.appendChild(canvas);
     const ctx = canvas.getContext("2d");
-
     let idx = 0, playing = true;
     function draw() {
       ctx.drawImage(frames[idx], 0, 0, W, H);
-      // caption bar
-      ctx.fillStyle = "rgba(0,0,0,0.45)";
-      ctx.fillRect(0, H - 28, W, 28);
-      ctx.fillStyle = "#fff";
-      ctx.font = "14px Inter, sans-serif";
-      ctx.fillText("KingFuryAI · " + text.slice(0, 60), 10, H - 9);
+      ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(0, H - 28, W, 28);
+      ctx.fillStyle = "#fff"; ctx.font = "14px Plus Jakarta Sans, sans-serif";
+      ctx.fillText("KingFuryAI · " + text.slice(0, 56), 10, H - 9);
     }
     draw();
-    let timer = setInterval(() => {
-      if (!playing) return;
-      idx = (idx + 1) % frames.length;
-      draw();
-    }, speed);
-
-    const actions = document.createElement("div");
-    actions.className = "media-actions";
-    const playBtn = document.createElement("button");
-    playBtn.textContent = "⏸ Pause";
-    playBtn.addEventListener("click", () => {
-      playing = !playing;
-      playBtn.textContent = playing ? "⏸ Pause" : "▶ Play";
-    });
-    const dl = document.createElement("button");
-    dl.textContent = "⬇ Download frames (GIF-style)";
-    dl.addEventListener("click", () => downloadFrames(frames, text));
-    actions.appendChild(playBtn);
-    actions.appendChild(dl);
+    setInterval(() => { if (playing) { idx = (idx + 1) % frames.length; draw(); } }, speed);
+    const actions = document.createElement("div"); actions.className = "media-actions";
+    const playBtn = document.createElement("button"); playBtn.textContent = "⏸ Pause";
+    playBtn.addEventListener("click", () => { playing = !playing; playBtn.textContent = playing ? "⏸ Pause" : "▶ Play"; });
+    const dl = document.createElement("button"); dl.textContent = "⬇ Download frames";
+    dl.addEventListener("click", () => frames.forEach((im, i) => {
+      const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight;
+      c.getContext("2d").drawImage(im, 0, 0);
+      const a = document.createElement("a"); a.href = c.toDataURL("image/png"); a.download = `frame-${String(i+1).padStart(2,"0")}.png`; a.click();
+    }));
+    actions.appendChild(playBtn); actions.appendChild(dl);
     bubble.appendChild(actions);
-
-    const note = document.createElement("div");
-    note.style.cssText = "font-size:11px;color:var(--text-dim);margin-top:8px";
-    note.textContent = "Built-in animated video (frame sequence). Add a Replicate API key in Settings for true text-to-video.";
-    bubble.appendChild(note);
-
-    recordBotMessage("[video] " + text, "video");
+    recordBot("[video] " + text, "video");
     scrollDown();
   }
-
-  function videoMotionPhrase(text, i, total) {
-    const t = i / Math.max(1, total - 1);
-    const cams = [
-      "wide establishing shot",
-      "slow camera push in",
-      "medium shot, slight pan",
-      "closer view, motion blur",
-      "dynamic angle, depth of field",
-      "cinematic close-up",
-    ];
-    const cam = cams[i % cams.length];
-    const time = t < 0.5 ? "early moment" : "later moment";
-    return `${text}, cinematic film still, ${cam}, ${time}, consistent style, high detail`;
+  function motionPhrase(text, i, total) {
+    const cams = ["wide establishing shot","slow camera push in","medium shot, slight pan","closer view, motion blur","dynamic angle, depth of field","cinematic close-up"];
+    return `${text}, cinematic film still, ${cams[i % cams.length]}, ${i/Math.max(1,total-1) < .5 ? "early moment" : "later moment"}, consistent style, high detail`;
   }
 
-  function downloadFrames(frames, text) {
-    // Download each frame as PNG (simple, dependency-free approach)
-    frames.forEach((img, i) => {
-      const c = document.createElement("canvas");
-      c.width = img.naturalWidth; c.height = img.naturalHeight;
-      c.getContext("2d").drawImage(img, 0, 0);
-      const a = document.createElement("a");
-      a.href = c.toDataURL("image/png");
-      a.download = `kingfuryai-frame-${String(i + 1).padStart(2, "0")}.png`;
-      a.click();
-    });
-  }
-
-  // Real text-to-video via Replicate (requires API key)
-  async function runVideoReplicate(text, apiKey) {
-    const { bubble, nameEl } = addBotShell();
-    nameEl.textContent = "KingFuryAI · Video";
-    bubble.innerHTML = `<div class="typing"><span></span><span></span><span></span></div> Rendering video via Replicate...`;
-
-    // zeroscope / similar text-to-video model
-    const start = await fetch("https://api.replicate.com/v1/predictions", {
-      method: "POST",
-      headers: {
-        Authorization: "Token " + apiKey,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        version: "9f747673945c62801b13b84701c783929c0ee784e4748ec062204894dda1a351",
-        input: { prompt: text },
-      }),
-    });
-    if (!start.ok) throw new Error("Replicate start failed " + start.status);
-    let pred = await start.json();
-
-    while (pred.status !== "succeeded" && pred.status !== "failed") {
-      await sleep(2500);
-      const poll = await fetch(pred.urls.get, { headers: { Authorization: "Token " + apiKey } });
-      pred = await poll.json();
-    }
-    if (pred.status === "failed") throw new Error("Replicate render failed");
-
-    const videoUrl = Array.isArray(pred.output) ? pred.output[0] : pred.output;
-    bubble.innerHTML = "";
-    const video = document.createElement("video");
-    video.src = videoUrl;
-    video.controls = true;
-    video.autoplay = true;
-    video.loop = true;
-    video.className = "video-canvas";
-    bubble.appendChild(video);
-
-    const actions = document.createElement("div");
-    actions.className = "media-actions";
-    actions.innerHTML = `<a href="${videoUrl}" target="_blank" rel="noopener">↗ Open</a>`;
-    bubble.appendChild(actions);
-
-    recordBotMessage("[video] " + text, "video");
-    scrollDown();
-  }
-
-  // ---------- Message rendering ----------
+  // ---------------- Messages ----------------
   function addMessage(role, content, type = "text") {
     const { bubble, nameEl } = addShell(role);
     nameEl.textContent = role === "user" ? "You" : "KingFuryAI";
     bubble.textContent = content;
-    recordMessage(role, content, type);
+    recordMsg(role, content, type);
     scrollDown();
     return bubble;
   }
-
   function addShell(role) {
-    const wrap = document.createElement("div");
-    wrap.className = "msg " + role;
-    const avatar = document.createElement("div");
-    avatar.className = "avatar";
-    avatar.textContent = role === "user" ? "🧑" : "👑";
-    const col = document.createElement("div");
-    col.style.flex = "1";
-    const nameEl = document.createElement("div");
-    nameEl.className = "name";
-    const bubble = document.createElement("div");
-    bubble.className = "bubble";
-    col.appendChild(nameEl);
-    col.appendChild(bubble);
-    wrap.appendChild(avatar);
-    wrap.appendChild(col);
-    conversation.appendChild(wrap);
+    const wrap = document.createElement("div"); wrap.className = "msg " + role;
+    const avatar = document.createElement("div"); avatar.className = "avatar"; avatar.textContent = role === "user" ? "🧑" : "⚡";
+    const col = document.createElement("div"); col.className = "col";
+    const nameEl = document.createElement("div"); nameEl.className = "name";
+    const bubble = document.createElement("div"); bubble.className = "bubble";
+    col.appendChild(nameEl); col.appendChild(bubble);
+    wrap.appendChild(avatar); wrap.appendChild(col);
+    $("conversation").appendChild(wrap);
     return { wrap, bubble, nameEl };
   }
-
-  function addBotShell() {
-    return addShell("bot");
-  }
-
-  function addTypingBot() {
-    const { bubble, nameEl } = addBotShell();
-    nameEl.textContent = "KingFuryAI";
-    bubble.innerHTML = `<div class="typing"><span></span><span></span><span></span></div>`;
-    scrollDown();
-    return bubble;
-  }
-
+  function addBotShell() { return addShell("bot"); }
+  function addBot(text) { const { bubble, nameEl } = addBotShell(); nameEl.textContent = "KingFuryAI"; bubble.textContent = text; scrollDown(); }
+  function addTypingBot() { const { bubble, nameEl } = addBotShell(); nameEl.textContent = "KingFuryAI";
+    bubble.innerHTML = `<span class="typing"><span></span><span></span><span></span></span>`; scrollDown(); return bubble; }
   function typeOut(bubble, text) {
-    bubble.textContent = "";
-    let i = 0;
-    const speed = text.length > 400 ? 4 : 12;
-    clearInterval(bubble._typer);
-    bubble._typer = setInterval(() => {
-      bubble.textContent = text.slice(0, i);
-      i += Math.max(1, Math.round(text.length / 120));
-      scrollDown();
-      if (i >= text.length) {
-        bubble.textContent = text;
-        clearInterval(bubble._typer);
-      }
-    }, speed);
+    bubble.textContent = ""; let i = 0; const sp = text.length > 400 ? 4 : 12;
+    clearInterval(bubble._t);
+    bubble._t = setInterval(() => { bubble.textContent = text.slice(0, i); i += Math.max(1, Math.round(text.length/120)); scrollDown();
+      if (i >= text.length) { bubble.textContent = text; clearInterval(bubble._t); } }, sp);
   }
 
-  function finalizeBotText(bubble, text) {
-    recordBotMessage(text, "text");
-  }
-
-  function updateOrAddBot(text) {
-    const bubble = addBotShell().bubble;
-    bubble.textContent = text;
-    scrollDown();
-  }
-
-  // ---------- Session / history ----------
-  function ensureSession() {
-    if (!state.current) {
-      state.current = { id: Date.now(), mode: state.mode, title: "", messages: [] };
-      state.history.unshift(state.current);
-    }
-  }
-
-  function recordMessage(role, content, type) {
-    if (!state.current) return;
-    state.current.messages.push({ role, content, type });
-    if (!state.current.title && role === "user") {
-      state.current.title = content.slice(0, 40);
-      renderHistory();
-    }
-  }
-  function recordBotMessage(content, type) {
-    recordMessage("bot", content, type);
-  }
-
-  function newSession() {
-    state.current = null;
-    conversation.innerHTML = "";
-    conversation.appendChild(welcome);
-    welcome.style.display = "";
-    sidebar.classList.remove("open");
-  }
-
+  // ---------------- Sessions ----------------
+  function ensureSession() { if (!state.current) { state.current = { id: Date.now(), mode: state.mode, title: "", messages: [] }; state.sessions.unshift(state.current); } }
+  function recordMsg(role, content, type) { if (!state.current) return; state.current.messages.push({ role, content, type });
+    if (!state.current.title && role === "user") { state.current.title = content.slice(0, 38); renderHistory(); } }
+  function recordBot(content, type) { recordMsg("bot", content, type); }
+  function newSession() { state.current = null; const c = $("conversation"); c.innerHTML = ""; c.appendChild($("wsWelcome")); $("wsWelcome").style.display = ""; $("wsSidebar").classList.remove("open"); }
   function renderHistory() {
-    historyList.innerHTML = "";
-    state.history.slice(0, 15).forEach((s) => {
+    const ul = $("historyList"); ul.innerHTML = "";
+    state.sessions.slice(0, 15).forEach((s) => {
       const li = document.createElement("li");
-      const icon = s.mode === "image" ? "🖼️" : s.mode === "video" ? "🎬" : "💬";
-      li.textContent = `${icon} ${s.title || "Untitled"}`;
-      li.title = s.title;
+      li.textContent = `${s.mode === "image" ? "🎨" : s.mode === "video" ? "🎬" : "💬"} ${s.title || "Untitled"}`;
       li.addEventListener("click", () => loadSession(s));
-      historyList.appendChild(li);
+      ul.appendChild(li);
     });
   }
-
   function loadSession(s) {
-    state.current = s;
-    setMode(s.mode);
-    conversation.innerHTML = "";
-    hideWelcome();
-    s.messages.forEach((m) => {
-      if (m.type === "text") {
-        addMessageStatic(m.role, m.content);
-      } else {
-        addMessageStatic("bot", "↺ " + m.content + "  (re-run the prompt to regenerate media)");
-      }
-    });
-    scrollDown();
-    sidebar.classList.remove("open");
+    state.current = s; setMode(s.mode); const c = $("conversation"); c.innerHTML = ""; hideWelcome();
+    s.messages.forEach((m) => { const { bubble, nameEl } = addShell(m.type === "text" ? m.role : "bot");
+      nameEl.textContent = m.role === "user" ? "You" : "KingFuryAI";
+      bubble.textContent = m.type === "text" ? m.content : "↺ " + m.content + "  (re-run prompt to regenerate media)"; });
+    scrollDown(); $("wsSidebar").classList.remove("open");
+  }
+  function persistSessions() { try { localStorage.setItem("kf_sessions", JSON.stringify(state.sessions.slice(0, 20))); } catch {} }
+  function loadSessions() { try { const r = localStorage.getItem("kf_sessions"); if (r) { state.sessions = JSON.parse(r); renderHistory(); } } catch {} }
+
+  // ---------------- Pricing / Checkout ----------------
+  function bindPricing() { qsa("[data-buy]").forEach((b) => b.addEventListener("click", () => openCheckout(b.dataset.buy))); }
+
+  function openCheckout(planId) {
+    const plan = PLANS[planId];
+    if (!plan) return;
+    state.pendingPlan = planId;
+    $("coPlanName").textContent = plan.label;
+    $("coCredits").textContent = plan.credits.toLocaleString() + " credits";
+    $("coPrice").textContent = plan.priceText;
+
+    const info = $("payInfo");
+    const cfg = state.serverCfg;
+    if (cfg && cfg.paymentsEnabled) {
+      info.innerHTML = "";
+    } else {
+      info.innerHTML = `<div class="warn-box">⚠️ <strong>Demo mode:</strong> Razorpay keys are not configured on the server, so this will simulate a successful payment and grant credits. To take real payments, add <code>RAZORPAY_KEY_ID</code> and <code>RAZORPAY_KEY_SECRET</code> to your <code>.env</code> file.</div>`;
+    }
+    $("checkoutModal").hidden = false;
+  }
+  function closeCheckout() { $("checkoutModal").hidden = true; }
+
+  function bindCheckout() {
+    $("closeCheckout").addEventListener("click", closeCheckout);
+    $("checkoutModal").addEventListener("click", (e) => { if (e.target.id === "checkoutModal") closeCheckout(); });
+    $("payNowBtn").addEventListener("click", startPayment);
   }
 
-  function addMessageStatic(role, content) {
-    const { bubble, nameEl } = addShell(role);
-    nameEl.textContent = role === "user" ? "You" : "KingFuryAI";
-    bubble.textContent = content;
-  }
+  async function startPayment() {
+    const planId = state.pendingPlan;
+    const plan = PLANS[planId];
+    if (!plan) return;
+    const cfg = state.serverCfg;
 
-  function persistHistory() {
-    try {
-      localStorage.setItem("kingfuryai_history", JSON.stringify(state.history.slice(0, 30)));
-    } catch (e) {}
-  }
-  function loadHistory() {
-    try {
-      const raw = localStorage.getItem("kingfuryai_history");
-      if (raw) {
-        state.history = JSON.parse(raw);
-        renderHistory();
-      }
-    } catch (e) {}
-  }
+    // Demo / standalone mode — simulate success
+    if (!cfg || !cfg.paymentsEnabled) {
+      closeCheckout();
+      toast("Processing (demo)...", "ok");
+      setTimeout(() => { grantCredits(plan.credits, plan.label); toast(`✅ ${plan.label} activated — ${plan.credits.toLocaleString()} credits added!`, "ok"); go("account"); }, 900);
+      return;
+    }
 
-  // ---------- Settings ----------
-  function loadSettings() {
+    // Real Razorpay flow
     try {
-      return JSON.parse(localStorage.getItem("kingfuryai_settings")) || { chatModel: "openai", videoApiKey: "" };
-    } catch (e) {
-      return { chatModel: "openai", videoApiKey: "" };
+      $("payNowBtn").disabled = true;
+      const orderRes = await fetch("/api/razorpay/order", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan: planId }),
+      });
+      const data = await orderRes.json();
+      if (!orderRes.ok) throw new Error(data.error || "Order failed");
+
+      const rzp = new Razorpay({
+        key: data.keyId,
+        order_id: data.order.id,
+        amount: data.order.amount,
+        currency: data.order.currency,
+        name: "KingFuryAI",
+        description: plan.label + " subscription",
+        theme: { color: "#7c5cff" },
+        handler: async function (resp) {
+          const verifyRes = await fetch("/api/razorpay/verify", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...resp, plan: planId }),
+          });
+          const vr = await verifyRes.json();
+          if (vr.verified) {
+            grantCredits(vr.creditsGranted || plan.credits, plan.label);
+            closeCheckout();
+            toast(`✅ Payment verified — ${plan.label} activated!`, "ok");
+            go("account");
+          } else {
+            toast("Payment verification failed.", "err");
+          }
+        },
+        modal: { ondismiss: () => { $("payNowBtn").disabled = false; } },
+      });
+      rzp.on("payment.failed", () => { toast("Payment failed. Please try again.", "err"); $("payNowBtn").disabled = false; });
+      rzp.open();
+    } catch (err) {
+      toast(err.message || "Payment error", "err");
+      $("payNowBtn").disabled = false;
     }
   }
-  function openSettings() {
-    $("videoApiKey").value = state.settings.videoApiKey || "";
-    $("chatModel").value = state.settings.chatModel || "openai";
-    $("settingsModal").hidden = false;
-  }
-  function closeSettings() { $("settingsModal").hidden = true; }
-  function saveSettingsFromModal() {
-    state.settings.videoApiKey = $("videoApiKey").value.trim();
-    state.settings.chatModel = $("chatModel").value;
-    localStorage.setItem("kingfuryai_settings", JSON.stringify(state.settings));
-    closeSettings();
-  }
 
-  // ---------- Helpers ----------
-  function setBusy(b) {
-    state.busy = b;
-    sendBtn.disabled = b;
-    statusDot.classList.toggle("busy", b);
-    statusDot.title = b ? "Working..." : "Ready";
-  }
-  function hideWelcome() { welcome.style.display = "none"; }
-  function scrollDown() { conversation.scrollTop = conversation.scrollHeight; }
-  function autoGrow() {
-    promptInput.style.height = "auto";
-    promptInput.style.height = Math.min(promptInput.scrollHeight, 180) + "px";
-  }
-  function loadImage(url) {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error("Failed to load media"));
-      img.src = url;
+  // ---------------- Account ----------------
+  function bindAccount() {
+    $("resetCreditsBtn").addEventListener("click", () => {
+      store.credits = FREE_CREDITS; store.plan = "Free"; store.tasks = 0; store.ledger = [];
+      renderCredits(); renderAccount(); toast("Demo credits reset to 100.", "ok");
     });
   }
-  function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  function renderAccount() {
+    $("acctPlan").textContent = store.plan;
+    $("acctCredits").textContent = store.credits.toLocaleString();
+    $("acctTasks").textContent = store.tasks.toLocaleString();
+    const ul = $("ledgerList");
+    const l = store.ledger;
+    if (!l.length) { ul.innerHTML = `<li class="ledger-empty">No activity yet.</li>`; return; }
+    ul.innerHTML = "";
+    l.forEach((e) => {
+      const li = document.createElement("li");
+      const when = new Date(e.at).toLocaleString();
+      li.innerHTML = `<span>${esc(e.text)} · <span style="color:var(--text-faint)">${when}</span></span>
+        <span class="${e.delta < 0 ? "amt-minus" : "amt-plus"}">${e.delta < 0 ? "" : "+"}${e.delta}</span>`;
+      ul.appendChild(li);
+    });
   }
+
+  // ---------------- Helpers ----------------
+  function setBusy(b) { state.busy = b; $("sendBtn").disabled = b; $("statusDot").classList.toggle("busy", b); $("statusText").textContent = b ? "Working..." : "Ready"; }
+  function hideWelcome() { $("wsWelcome").style.display = "none"; }
+  function scrollDown() { const c = $("conversation"); c.scrollTop = c.scrollHeight; }
+  function autoGrow() { const t = $("promptInput"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 180) + "px"; }
+  function loadImage(url) { return new Promise((res, rej) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => res(i); i.onerror = () => rej(new Error("Failed to load media")); i.src = url; }); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+  function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  let toastT;
+  function toast(msg, kind) { const t = $("toast"); t.textContent = msg; t.className = "toast show " + (kind || ""); t.hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(() => { t.classList.remove("show"); }, 3200); }
 
   document.addEventListener("DOMContentLoaded", init);
 })();
