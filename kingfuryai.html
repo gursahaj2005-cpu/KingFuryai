@@ -260,6 +260,63 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
 .ledger-list li .amt-plus { color: var(--ok); font-weight: 600; }
 .ledger-empty { color: var(--text-dim); justify-content: center !important; }
 
+/* ============ Sections (home) ============ */
+.section { max-width: 1120px; margin: 70px auto; padding: 0 22px; }
+.section-head { text-align: center; max-width: 680px; margin: 0 auto 38px; }
+.section-head h2 { font-size: clamp(26px, 4vw, 40px); font-weight: 800; letter-spacing: -.02em; }
+.section-sub { color: var(--text-dim); font-size: 16px; margin-top: 12px; }
+.section-sub strong, .section-head strong { color: var(--text); }
+
+/* Steps */
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: step; }
+.step { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 28px 24px; transition: .25s; }
+.step:hover { border-color: var(--border-light); transform: translateY(-3px); }
+.step-num { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; font-weight: 800; font-size: 18px;
+  background: var(--grad-soft); color: var(--accent-2); border: 1px solid var(--border-light); margin-bottom: 16px; }
+.step h3 { font-size: 17px; margin-bottom: 8px; }
+.step p { font-size: 14px; color: var(--text-dim); line-height: 1.6; }
+
+/* About */
+.about-wrap { display: grid; grid-template-columns: 1.05fr 1fr; gap: 44px; align-items: center; }
+.about-text h2 { font-size: clamp(26px, 4vw, 40px); font-weight: 800; letter-spacing: -.02em; margin-bottom: 18px; }
+.about-text p { color: var(--text-dim); font-size: 15.5px; line-height: 1.75; margin-bottom: 14px; }
+.about-text strong { color: var(--text); }
+.about-cta { display: flex; gap: 12px; margin-top: 22px; flex-wrap: wrap; }
+.about-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.about-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 22px; transition: .25s; }
+.about-card:hover { border-color: var(--accent); transform: translateY(-3px); }
+.ac-icon { font-size: 26px; margin-bottom: 10px; }
+.about-card h4 { font-size: 15px; margin-bottom: 6px; }
+.about-card p { font-size: 13px; color: var(--text-dim); line-height: 1.55; }
+
+/* Payments */
+.payments .section-head { margin-bottom: 26px; }
+.pay-strip { max-width: 1000px; margin: 0 auto; }
+.pay-groups { display: flex; flex-wrap: wrap; gap: 34px; justify-content: center; }
+.pay-group { text-align: center; }
+.pay-group h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-dim); margin-bottom: 14px; font-weight: 700; }
+.pm-row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.pm-chip { background: #fff; border-radius: 9px; height: 42px; min-width: 64px; padding: 0 14px;
+  display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 3px 12px rgba(0,0,0,.3); }
+.pm-img { height: 22px; width: auto; max-width: 64px; display: block; }
+.pm-txt { font-weight: 800; font-size: 13px; color: #1a1f71; letter-spacing: -.01em; white-space: nowrap; }
+.pay-strip-pricing { display: flex; flex-direction: column; align-items: center; gap: 16px; margin: 18px auto 70px; }
+.pm-row-modal { gap: 8px; }
+.pm-row-modal .pm-chip { height: 36px; min-width: 54px; padding: 0 10px; }
+.pm-row-modal .pm-img { height: 18px; max-width: 54px; }
+
+/* ============ Footer ============ */
+.site-footer { border-top: 1px solid var(--border); background: var(--bg-2); padding: 50px 22px 26px; margin-top: 70px; }
+.footer-grid { max-width: 1120px; margin: 0 auto; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 40px; }
+.footer-brand .logo { margin-bottom: 14px; }
+.footer-brand p { color: var(--text-dim); font-size: 14px; line-height: 1.6; max-width: 320px; }
+.footer-links h4 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-dim); margin-bottom: 14px; }
+.footer-link { display: block; background: none; border: none; color: var(--text); font-family: inherit; font-size: 14px;
+  padding: 6px 0; cursor: pointer; text-align: left; transition: .15s; }
+.footer-link:hover { color: var(--accent-2); transform: translateX(3px); }
+.footer-bottom { max-width: 1120px; margin: 36px auto 0; padding-top: 22px; border-top: 1px solid var(--border);
+  display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--text-dim); font-size: 13px; }
+
 /* ============ Modal ============ */
 .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.66); display: grid; place-items: center; z-index: 60; padding: 20px; backdrop-filter: blur(4px); }
 .modal { width: 100%; max-width: 440px; background: var(--surface); border: 1px solid var(--border-light); border-radius: 20px; box-shadow: var(--shadow); overflow: hidden; animation: pop .25s ease; }
@@ -294,6 +351,10 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
   .features { grid-template-columns: 1fr 1fr; }
   .plans { grid-template-columns: 1fr; max-width: 460px; }
   .account-grid { grid-template-columns: 1fr; }
+  .steps { grid-template-columns: 1fr; }
+  .about-wrap { grid-template-columns: 1fr; gap: 28px; }
+  .footer-grid { grid-template-columns: 1fr 1fr; gap: 28px; }
+  .pay-groups { gap: 24px; }
 }
 @media (max-width: 720px) {
   .mobile-only { display: inline-flex; }
@@ -304,6 +365,9 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
   .ws-sidebar.open { transform: translateX(0); }
   .credit-label { display: none; }
   .hero-stats { gap: 26px; }
+  .about-cards { grid-template-columns: 1fr 1fr; }
+  .footer-grid { grid-template-columns: 1fr; }
+  .footer-bottom { flex-direction: column; align-items: flex-start; }
 }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 8px; }
@@ -379,10 +443,126 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
     </div>
   </section>
 
+  <!-- How it works -->
+  <section class="section">
+    <div class="section-head">
+      <span class="eyebrow">How it works</span>
+      <h2>From idea to output in <span class="grad">three steps</span></h2>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <div class="step-num">1</div>
+        <h3>Choose a mode</h3>
+        <p>Pick Chat, Image, or Video in the workspace sidebar.</p>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <h3>Describe what you want</h3>
+        <p>Type a prompt. The clearer the detail, the better the result.</p>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <h3>Get instant results</h3>
+        <p>Each task uses just 1 credit. Download, regenerate, or refine.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- About / Establishment -->
+  <section class="section about" id="about">
+    <div class="about-wrap">
+      <div class="about-text">
+        <span class="eyebrow">Our Story</span>
+        <h2>The establishment of <span class="grad">KingFuryAI</span></h2>
+        <p>Founded in <strong>2025</strong>, KingFuryAI was born from a simple belief: world-class artificial intelligence should be accessible, affordable, and effortless for everyone — not just large enterprises.</p>
+        <p>What began as a single chat assistant has grown into a complete creative workspace that unifies <strong>conversation, image generation, and video creation</strong> under one roof. Today, KingFuryAI empowers students, developers, designers, and businesses to turn ideas into reality in seconds.</p>
+        <p>Our mission is to keep pushing the boundaries of what an AI agent can do — while keeping it fair, with a transparent credit system where every task costs just <strong>1 credit</strong>.</p>
+        <div class="about-cta">
+          <button class="btn btn-primary" data-nav="workspace">Try it now →</button>
+          <button class="btn btn-ghost" data-nav="pricing">See plans</button>
+        </div>
+      </div>
+      <div class="about-cards">
+        <div class="about-card"><div class="ac-icon">🎯</div><h4>Our Mission</h4><p>Make advanced AI simple and affordable for everyone.</p></div>
+        <div class="about-card"><div class="ac-icon">🚀</div><h4>Our Vision</h4><p>One workspace for every creative and analytical task.</p></div>
+        <div class="about-card"><div class="ac-icon">🤝</div><h4>Our Promise</h4><p>Fair pricing, secure payments, and constant improvement.</p></div>
+        <div class="about-card"><div class="ac-icon">🌍</div><h4>Built For All</h4><p>Creators, developers, and businesses worldwide.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Payments supported -->
+  <section class="section payments">
+    <div class="section-head">
+      <span class="eyebrow">Secure Payments</span>
+      <h2>Pay your way — <span class="grad">safely</span></h2>
+      <p class="section-sub">All transactions are encrypted and secured by <strong>Razorpay</strong>.</p>
+    </div>
+    <div class="pay-strip">
+      <div class="pay-groups">
+        <div class="pay-group">
+          <h4>Credit &amp; Debit Cards</h4>
+          <div class="pm-row">
+            <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/visa" alt="Visa" onerror="pmFallback(this)" /></span>
+            <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/mastercard" alt="Mastercard" onerror="pmFallback(this)" /></span>
+            <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/rupay" alt="RuPay" onerror="pmFallback(this)" /></span>
+            <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/americanexpress" alt="Amex" onerror="pmFallback(this)" /></span>
+          </div>
+        </div>
+        <div class="pay-group">
+          <h4>UPI Apps</h4>
+          <div class="pm-row">
+            <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/googlepay" alt="Google Pay" onerror="pmFallback(this)" /></span>
+            <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/phonepe" alt="PhonePe" onerror="pmFallback(this)" /></span>
+            <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/paytm" alt="Paytm" onerror="pmFallback(this)" /></span>
+            <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/bhim" alt="BHIM" onerror="pmFallback(this)" /></span>
+            <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/amazonpay" alt="Amazon Pay" onerror="pmFallback(this)" /></span>
+          </div>
+        </div>
+        <div class="pay-group">
+          <h4>Wallets &amp; Global</h4>
+          <div class="pm-row">
+            <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/paypal" alt="PayPal" onerror="pmFallback(this)" /></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="cta-band">
     <h2>Ready to create something incredible?</h2>
     <button class="btn btn-primary btn-lg" data-nav="workspace">Launch the Workspace</button>
   </section>
+
+  <!-- Footer with quick links -->
+  <footer class="site-footer">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <a class="logo" data-nav="home">
+          <span class="logo-mark">⚡</span>
+          <span class="logo-text">KingFury<span class="grad">AI</span></span>
+        </a>
+        <p>The AI workspace for chat, images, and video. Established 2025.</p>
+      </div>
+      <div class="footer-links">
+        <h4>Quick Links</h4>
+        <button class="footer-link" data-nav="workspace">→ Open Workspace</button>
+        <button class="footer-link" data-nav="account">→ View Credits</button>
+        <button class="footer-link" data-nav="pricing">→ Pricing &amp; Plans</button>
+        <button class="footer-link" data-nav="about-scroll">→ About Us</button>
+      </div>
+      <div class="footer-links">
+        <h4>Get Started</h4>
+        <button class="footer-link" data-nav="workspace">→ Chat with AI</button>
+        <button class="footer-link" data-nav="workspace">→ Generate Images</button>
+        <button class="footer-link" data-nav="workspace">→ Create Videos</button>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>© 2025–2026 KingFuryAI. All rights reserved.</span>
+      <span>🔒 Payments secured by Razorpay</span>
+    </div>
+  </footer>
 </main>
 
 <!-- ===================== WORKSPACE ===================== -->
@@ -525,7 +705,21 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
     </div>
   </section>
 
-  <p class="pay-note">🔒 Payments secured by <strong>Razorpay</strong> — Credit/Debit cards, UPI &amp; wallets supported.</p>
+  <div class="pay-strip pay-strip-pricing">
+    <p class="pay-note">🔒 Payments secured by <strong>Razorpay</strong></p>
+    <div class="pm-row">
+      <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/visa" alt="Visa" onerror="pmFallback(this)" /></span>
+      <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/mastercard" alt="Mastercard" onerror="pmFallback(this)" /></span>
+      <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/rupay" alt="RuPay" onerror="pmFallback(this)" /></span>
+      <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/americanexpress" alt="Amex" onerror="pmFallback(this)" /></span>
+      <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/googlepay" alt="Google Pay" onerror="pmFallback(this)" /></span>
+      <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/phonepe" alt="PhonePe" onerror="pmFallback(this)" /></span>
+      <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/paytm" alt="Paytm" onerror="pmFallback(this)" /></span>
+      <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/bhim" alt="BHIM" onerror="pmFallback(this)" /></span>
+      <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/amazonpay" alt="Amazon Pay" onerror="pmFallback(this)" /></span>
+      <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/paypal" alt="PayPal" onerror="pmFallback(this)" /></span>
+    </div>
+  </div>
 </main>
 
 <!-- ===================== ACCOUNT ===================== -->
@@ -574,12 +768,17 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
       </div>
 
       <div class="pay-methods">
-        <p class="pm-label">Pay with</p>
-        <div class="pm-grid">
-          <span class="pm">💳 Card</span>
-          <span class="pm">📱 UPI</span>
-          <span class="pm">👛 Wallets</span>
-          <span class="pm">🅿️ PayPal*</span>
+        <p class="pm-label">Pay securely with</p>
+        <div class="pm-row pm-row-modal">
+          <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/visa" alt="Visa" onerror="pmFallback(this)" /></span>
+          <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/mastercard" alt="Mastercard" onerror="pmFallback(this)" /></span>
+          <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/rupay" alt="RuPay" onerror="pmFallback(this)" /></span>
+          <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/googlepay" alt="Google Pay" onerror="pmFallback(this)" /></span>
+          <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/phonepe" alt="PhonePe" onerror="pmFallback(this)" /></span>
+          <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/paytm" alt="Paytm" onerror="pmFallback(this)" /></span>
+          <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/bhim" alt="BHIM" onerror="pmFallback(this)" /></span>
+          <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/amazonpay" alt="Amazon Pay" onerror="pmFallback(this)" /></span>
+          <span class="pm-chip"><img class="pm-img" src="https://cdn.simpleicons.org/paypal" alt="PayPal" onerror="pmFallback(this)" /></span>
         </div>
       </div>
 
@@ -607,6 +806,16 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
    ============================================================ */
 (function () {
   "use strict";
+
+  // Global fallback: if a payment logo image fails to load, replace it with its text label
+  window.pmFallback = function (img) {
+    try {
+      var s = document.createElement("span");
+      s.className = "pm-txt";
+      s.textContent = img.getAttribute("alt") || "";
+      if (img.parentNode) img.parentNode.replaceChild(s, img);
+    } catch (e) { /* no-op */ }
+  };
 
   // ---------------- Config / constants ----------------
   const FREE_CREDITS = 100;
@@ -672,8 +881,10 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
 
   // ---------------- Routing ----------------
   function go(view) {
+    const target = $("view-" + view);
+    if (!target) return; // guard against unknown views
     qsa(".view").forEach((v) => v.classList.remove("active"));
-    $("view-" + view).classList.add("active");
+    target.classList.add("active");
     qsa(".nav-links a").forEach((a) => a.classList.toggle("active", a.dataset.nav === view));
     window.scrollTo(0, 0);
     if (view === "account") renderAccount();
@@ -684,7 +895,17 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
     if ($("view-" + v)) go(v);
   }
   function bindNav() {
-    qsa("[data-nav]").forEach((el) => el.addEventListener("click", (e) => { e.preventDefault(); go(el.dataset.nav); $("wsSidebar").classList.remove("open"); }));
+    qsa("[data-nav]").forEach((el) => el.addEventListener("click", (e) => {
+      e.preventDefault();
+      const target = el.dataset.nav;
+      if (target === "about-scroll") {
+        go("home");
+        setTimeout(() => { const a = $("about"); if (a) a.scrollIntoView({ behavior: "smooth" }); }, 60);
+      } else {
+        go(target);
+      }
+      $("wsSidebar").classList.remove("open");
+    }));
     $("menuToggle").addEventListener("click", () => $("wsSidebar").classList.toggle("open"));
   }
 

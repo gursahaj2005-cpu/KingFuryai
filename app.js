@@ -9,6 +9,16 @@
 (function () {
   "use strict";
 
+  // Global fallback: if a payment logo image fails to load, replace it with its text label
+  window.pmFallback = function (img) {
+    try {
+      var s = document.createElement("span");
+      s.className = "pm-txt";
+      s.textContent = img.getAttribute("alt") || "";
+      if (img.parentNode) img.parentNode.replaceChild(s, img);
+    } catch (e) { /* no-op */ }
+  };
+
   // ---------------- Config / constants ----------------
   const FREE_CREDITS = 100;
   const COST_PER_TASK = 1;
@@ -73,8 +83,10 @@
 
   // ---------------- Routing ----------------
   function go(view) {
+    const target = $("view-" + view);
+    if (!target) return; // guard against unknown views
     qsa(".view").forEach((v) => v.classList.remove("active"));
-    $("view-" + view).classList.add("active");
+    target.classList.add("active");
     qsa(".nav-links a").forEach((a) => a.classList.toggle("active", a.dataset.nav === view));
     window.scrollTo(0, 0);
     if (view === "account") renderAccount();
@@ -85,7 +97,17 @@
     if ($("view-" + v)) go(v);
   }
   function bindNav() {
-    qsa("[data-nav]").forEach((el) => el.addEventListener("click", (e) => { e.preventDefault(); go(el.dataset.nav); $("wsSidebar").classList.remove("open"); }));
+    qsa("[data-nav]").forEach((el) => el.addEventListener("click", (e) => {
+      e.preventDefault();
+      const target = el.dataset.nav;
+      if (target === "about-scroll") {
+        go("home");
+        setTimeout(() => { const a = $("about"); if (a) a.scrollIntoView({ behavior: "smooth" }); }, 60);
+      } else {
+        go(target);
+      }
+      $("wsSidebar").classList.remove("open");
+    }));
     $("menuToggle").addEventListener("click", () => $("wsSidebar").classList.toggle("open"));
   }
 
