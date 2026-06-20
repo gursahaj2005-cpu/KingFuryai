@@ -198,6 +198,7 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
 .options-bar { display: flex; gap: 16px; flex-wrap: wrap; padding: 10px 22px; border-top: 1px solid var(--border); background: var(--surface); }
 .options-bar label { font-size: 12px; color: var(--text-dim); display: flex; flex-direction: column; gap: 4px; }
 .options-bar select { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font-size: 13px; font-family: inherit; }
+.model-hint { font-size: 12px; color: var(--text-dim); align-self: flex-end; padding-bottom: 7px; }
 .composer { border-top: 1px solid var(--border); padding: 14px 22px 16px; background: rgba(8,9,13,.5); }
 .composer-inner { display: flex; align-items: flex-end; gap: 10px; background: var(--surface); border: 1px solid var(--border);
   border-radius: 14px; padding: 8px 8px 8px 16px; transition: border-color .2s; max-width: 880px; margin: 0 auto; }

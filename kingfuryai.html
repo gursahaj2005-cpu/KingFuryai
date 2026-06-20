@@ -209,6 +209,7 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
 .options-bar { display: flex; gap: 16px; flex-wrap: wrap; padding: 10px 22px; border-top: 1px solid var(--border); background: var(--surface); }
 .options-bar label { font-size: 12px; color: var(--text-dim); display: flex; flex-direction: column; gap: 4px; }
 .options-bar select { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font-size: 13px; font-family: inherit; }
+.model-hint { font-size: 12px; color: var(--text-dim); align-self: flex-end; padding-bottom: 7px; }
 .composer { border-top: 1px solid var(--border); padding: 14px 22px 16px; background: rgba(8,9,13,.5); }
 .composer-inner { display: flex; align-items: flex-end; gap: 10px; background: var(--surface); border: 1px solid var(--border);
   border-radius: 14px; padding: 8px 8px 8px 16px; transition: border-color .2s; max-width: 880px; margin: 0 auto; }
@@ -603,6 +604,13 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
       </div>
     </div>
 
+    <div class="options-bar" id="chatOptions">
+      <label>AI Model
+        <select id="chatModel"></select>
+      </label>
+      <span class="model-hint" id="modelHint">Standard model</span>
+    </div>
+
     <div class="options-bar" id="imageOptions" hidden>
       <label>Size
         <select id="imageSize">
@@ -877,6 +885,33 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
       const r = await fetch("/api/config");
       if (r.ok) state.serverCfg = await r.json();
     } catch { state.serverCfg = null; } // standalone mode
+    populateModels();
+  }
+
+  function populateModels() {
+    const sel = $("chatModel");
+    const hint = $("modelHint");
+    sel.innerHTML = "";
+    const cfg = state.serverCfg;
+    if (cfg && cfg.models && cfg.models.length) {
+      // Premium (top) models first
+      cfg.models.sort((a, b) => (a.tier === "premium" ? -1 : 1) - (b.tier === "premium" ? -1 : 1));
+      cfg.models.forEach((m) => {
+        const o = document.createElement("option");
+        o.value = m.id;
+        o.textContent = m.label + (m.tier === "premium" ? " ★" : "");
+        sel.appendChild(o);
+      });
+      sel.value = cfg.defaultModel || cfg.models[0].id;
+      const provider = cfg.aiProvider === "nvidia" ? "NVIDIA" : cfg.aiProvider === "openai" ? "OpenAI" : "Free";
+      hint.textContent = `Powered by ${provider} · ★ = top model`;
+    } else {
+      // Standalone (no backend): single free model
+      const o = document.createElement("option");
+      o.value = "free"; o.textContent = "Standard (Free)";
+      sel.appendChild(o);
+      hint.textContent = "Free model · run with the backend for top NVIDIA models";
+    }
   }
 
   // ---------------- Routing ----------------
@@ -956,6 +991,7 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
     $("modeDesc").textContent = m.desc;
     $("promptInput").placeholder = m.placeholder;
     qsa(".mode-item").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+    $("chatOptions").hidden = mode !== "chat";
     $("imageOptions").hidden = mode !== "image";
     $("videoOptions").hidden = mode !== "video";
     renderSuggestions();
@@ -1010,6 +1046,7 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
   async function runChat(text) {
     const bubble = addTypingBot();
     const premium = store.plan !== "Free";
+    const selectedModel = $("chatModel") ? $("chatModel").value : undefined;
     const history = (state.current.messages || []).filter((m) => m.type === "text").slice(-10)
       .map((m) => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
     const messages = [
@@ -1022,7 +1059,7 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
     try {
       const r = await fetch("/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages, premium }),
+        body: JSON.stringify({ messages, premium, model: selectedModel }),
       });
       if (r.ok) { answer = (await r.json()).text || ""; }
       else throw new Error("backend");

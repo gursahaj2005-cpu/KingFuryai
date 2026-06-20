@@ -79,6 +79,33 @@
       const r = await fetch("/api/config");
       if (r.ok) state.serverCfg = await r.json();
     } catch { state.serverCfg = null; } // standalone mode
+    populateModels();
+  }
+
+  function populateModels() {
+    const sel = $("chatModel");
+    const hint = $("modelHint");
+    sel.innerHTML = "";
+    const cfg = state.serverCfg;
+    if (cfg && cfg.models && cfg.models.length) {
+      // Premium (top) models first
+      cfg.models.sort((a, b) => (a.tier === "premium" ? -1 : 1) - (b.tier === "premium" ? -1 : 1));
+      cfg.models.forEach((m) => {
+        const o = document.createElement("option");
+        o.value = m.id;
+        o.textContent = m.label + (m.tier === "premium" ? " ★" : "");
+        sel.appendChild(o);
+      });
+      sel.value = cfg.defaultModel || cfg.models[0].id;
+      const provider = cfg.aiProvider === "nvidia" ? "NVIDIA" : cfg.aiProvider === "openai" ? "OpenAI" : "Free";
+      hint.textContent = `Powered by ${provider} · ★ = top model`;
+    } else {
+      // Standalone (no backend): single free model
+      const o = document.createElement("option");
+      o.value = "free"; o.textContent = "Standard (Free)";
+      sel.appendChild(o);
+      hint.textContent = "Free model · run with the backend for top NVIDIA models";
+    }
   }
 
   // ---------------- Routing ----------------
@@ -158,6 +185,7 @@
     $("modeDesc").textContent = m.desc;
     $("promptInput").placeholder = m.placeholder;
     qsa(".mode-item").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+    $("chatOptions").hidden = mode !== "chat";
     $("imageOptions").hidden = mode !== "image";
     $("videoOptions").hidden = mode !== "video";
     renderSuggestions();
@@ -212,6 +240,7 @@
   async function runChat(text) {
     const bubble = addTypingBot();
     const premium = store.plan !== "Free";
+    const selectedModel = $("chatModel") ? $("chatModel").value : undefined;
     const history = (state.current.messages || []).filter((m) => m.type === "text").slice(-10)
       .map((m) => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
     const messages = [
@@ -224,7 +253,7 @@
     try {
       const r = await fetch("/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages, premium }),
+        body: JSON.stringify({ messages, premium, model: selectedModel }),
       });
       if (r.ok) { answer = (await r.json()).text || ""; }
       else throw new Error("backend");

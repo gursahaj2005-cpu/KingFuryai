@@ -15,6 +15,23 @@
 const express = require("express");
 const crypto = require("crypto");
 const path = require("path");
+const fs = require("fs");
+
+// ---- Minimal .env loader (no external dependency) ----------------------
+(function loadEnv() {
+  try {
+    const envPath = path.join(__dirname, ".env");
+    if (!fs.existsSync(envPath)) return;
+    fs.readFileSync(envPath, "utf8").split("\n").forEach((line) => {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/i);
+      if (m && !(m[1] in process.env)) {
+        let v = m[2].trim();
+        if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+        process.env[m[1]] = v;
+      }
+    });
+  } catch (e) { /* ignore */ }
+})();
 
 const app = express();
 app.use(express.json({ limit: "1mb" }));
@@ -24,10 +41,22 @@ const PORT = process.env.PORT || 3000;
 
 // ---- Env-driven config -------------------------------------------------
 const CFG = {
+  nvidiaKey: process.env.NVIDIA_API_KEY || "",
   openaiKey: process.env.OPENAI_API_KEY || "",
   razorpayKeyId: process.env.RAZORPAY_KEY_ID || "",
   razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || "",
 };
+
+// ---- AI model catalogue (NVIDIA, OpenAI-compatible API) ----------------
+// Friendly id -> { label, slug, tier }. Only allow-listed models are accepted.
+const MODELS = {
+  "llama-3.3-70b":   { label: "Llama 3.3 70B (Top)",        slug: "meta/llama-3.3-70b-instruct",            tier: "premium" },
+  "llama-3.1-70b":   { label: "Llama 3.1 70B",              slug: "meta/llama-3.1-70b-instruct",            tier: "premium" },
+  "nemotron-49b":    { label: "Nemotron Super 49B (NVIDIA)", slug: "nvidia/llama-3.3-nemotron-super-49b-v1", tier: "premium" },
+  "llama-3.1-8b":    { label: "Llama 3.1 8B (Fast)",        slug: "meta/llama-3.1-8b-instruct",             tier: "standard" },
+};
+const STANDARD_MODEL = "llama-3.1-8b";
+const PREMIUM_MODEL = "llama-3.3-70b";
 
 // Plans (single source of truth, mirrored on the client for display only)
 const PLANS = {
@@ -37,40 +66,56 @@ const PLANS = {
 
 // ---- Public config endpoint (safe values only) -------------------------
 app.get("/api/config", (req, res) => {
+  const aiEnabled = Boolean(CFG.nvidiaKey || CFG.openaiKey);
   res.json({
     razorpayKeyId: CFG.razorpayKeyId,            // public key id is safe to expose
     paymentsEnabled: Boolean(CFG.razorpayKeyId && CFG.razorpayKeySecret),
-    premiumModels: Boolean(CFG.openaiKey),
+    premiumModels: aiEnabled,
+    aiProvider: CFG.nvidiaKey ? "nvidia" : (CFG.openaiKey ? "openai" : "free"),
+    models: Object.entries(MODELS).map(([id, m]) => ({ id, label: m.label, tier: m.tier })),
+    defaultModel: PREMIUM_MODEL,
     plans: PLANS,
   });
 });
 
 // ---- AI: Chat proxy ----------------------------------------------------
-// Uses OpenAI if a key is configured, otherwise falls back to the free
-// keyless Pollinations text endpoint so the site always works.
+// Priority: NVIDIA (if key set) -> OpenAI (if key set) -> free Pollinations.
+// Keeps every API key server-side. Never exposed to the browser.
 app.post("/api/chat", async (req, res) => {
   try {
-    const { messages = [], model = "openai", premium = false } = req.body || {};
+    const { messages = [], model, premium = false } = req.body || {};
 
-    if (premium && CFG.openaiKey) {
+    // ---- NVIDIA (top models) ----
+    if (CFG.nvidiaKey) {
+      // Resolve requested model id against the allow-list; fall back by tier.
+      let chosen = MODELS[model] ? model : (premium ? PREMIUM_MODEL : STANDARD_MODEL);
+      const slug = MODELS[chosen].slug;
+      const r = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + CFG.nvidiaKey },
+        body: JSON.stringify({ model: slug, messages, temperature: 0.7, max_tokens: 1024 }),
+      });
+      if (!r.ok) {
+        const errTxt = await r.text();
+        throw new Error("NVIDIA HTTP " + r.status + ": " + errTxt.slice(0, 160));
+      }
+      const data = await r.json();
+      return res.json({ text: (data.choices?.[0]?.message?.content || "").trim(), model: chosen, provider: "nvidia" });
+    }
+
+    // ---- OpenAI ----
+    if (CFG.openaiKey) {
       const r = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + CFG.openaiKey,
-        },
-        body: JSON.stringify({
-          model: "gpt-4o-mini",
-          messages,
-          temperature: 0.7,
-        }),
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + CFG.openaiKey },
+        body: JSON.stringify({ model: "gpt-4o-mini", messages, temperature: 0.7 }),
       });
       if (!r.ok) throw new Error("OpenAI HTTP " + r.status);
       const data = await r.json();
-      return res.json({ text: data.choices?.[0]?.message?.content?.trim() || "" });
+      return res.json({ text: data.choices?.[0]?.message?.content?.trim() || "", provider: "openai" });
     }
 
-    // Free fallback (no key required)
+    // ---- Free fallback (no key required) ----
     const r = await fetch("https://text.pollinations.ai/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -78,7 +123,7 @@ app.post("/api/chat", async (req, res) => {
     });
     if (!r.ok) throw new Error("Pollinations HTTP " + r.status);
     const text = (await r.text()).trim();
-    return res.json({ text });
+    return res.json({ text, provider: "free" });
   } catch (err) {
     console.error("chat error:", err.message);
     res.status(502).json({ error: "Chat service error", detail: err.message });
@@ -153,7 +198,8 @@ app.post("/api/razorpay/verify", (req, res) => {
 app.get("/healthz", (req, res) => res.json({ ok: true }));
 
 app.listen(PORT, () => {
+  const provider = CFG.nvidiaKey ? "NVIDIA (top models)" : (CFG.openaiKey ? "OpenAI" : "free fallback only");
   console.log(`KingFuryAI server running on http://localhost:${PORT}`);
   console.log(`  payments: ${CFG.razorpayKeyId ? "configured" : "NOT configured"}`);
-  console.log(`  premium models: ${CFG.openaiKey ? "configured" : "free fallback only"}`);
+  console.log(`  AI provider: ${provider}`);
 });
