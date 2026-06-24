@@ -128,6 +128,21 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
 .hero-stats strong { font-size: 30px; font-weight: 800; }
 .hero-stats span { font-size: 13px; color: var(--text-dim); margin-top: 4px; }
 
+/* Hero preview mockup */
+.hero-preview { max-width: 560px; margin: 50px auto 0; background: var(--surface); border: 1px solid var(--border-light);
+  border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); text-align: left; }
+.hp-bar { display: flex; align-items: center; gap: 7px; padding: 12px 16px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.hp-dot { width: 11px; height: 11px; border-radius: 50%; background: #39415a; }
+.hp-dot:nth-child(1) { background: #ff5f57; } .hp-dot:nth-child(2) { background: #febc2e; } .hp-dot:nth-child(3) { background: #28c840; }
+.hp-title { margin-left: 10px; font-size: 12px; color: var(--text-dim); font-family: var(--mono); }
+.hp-body { padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.hp-msg { padding: 11px 14px; border-radius: 12px; font-size: 14px; line-height: 1.55; max-width: 90%; }
+.hp-user { align-self: flex-end; background: var(--surface-3); border: 1px solid var(--border); }
+.hp-bot { align-self: flex-start; background: var(--grad-soft); border: 1px solid var(--border-light); }
+.hp-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.hp-chips span { font-size: 12px; font-weight: 600; padding: 6px 11px; border-radius: 20px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-dim); }
+.powered-by { margin-top: 26px; font-size: 13px; color: var(--text-dim); font-family: var(--mono); }
+
 /* ============ Features ============ */
 .features { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; max-width: 1120px; margin: 30px auto; padding: 0 22px; }
 .feature-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 26px 22px; transition: .25s; }
@@ -419,13 +434,27 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
       <div><strong>3-in-1</strong><span>Chat · Image · Video</span></div>
       <div><strong>1</strong><span>Credit per task</span></div>
     </div>
+
+    <div class="hero-preview">
+      <div class="hp-bar">
+        <span class="hp-dot"></span><span class="hp-dot"></span><span class="hp-dot"></span>
+        <span class="hp-title">KingFuryAI · Workspace</span>
+      </div>
+      <div class="hp-body">
+        <div class="hp-msg hp-user">Explain photosynthesis simply</div>
+        <div class="hp-msg hp-bot">Photosynthesis is how plants make their own food using sunlight, water, and air. Picture a leaf as a tiny kitchen that turns light into energy. 🌱</div>
+        <div class="hp-chips"><span>💬 Chat</span><span>🎨 Image</span><span>🎬 Video</span><span>⚡ Top AI models</span></div>
+      </div>
+    </div>
+
+    <p class="powered-by">Powered by top AI models — Llama 3.3 70B · Nemotron · Flux</p>
   </section>
 
   <section class="features">
     <div class="feature-card">
       <div class="fc-icon">💬</div>
       <h3>Intelligent Chat</h3>
-      <p>Ask anything. Get accurate, fast answers with full conversation memory and code support.</p>
+      <p>Ask anything. Get accurate, fast answers with clear definitions, context, and easy examples.</p>
     </div>
     <div class="feature-card">
       <div class="fc-icon">🎨</div>
@@ -612,10 +641,21 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
     </div>
 
     <div class="options-bar" id="imageOptions" hidden>
+      <label>AI Model
+        <select id="imageModel">
+          <option value="flux">Flux (Best Quality)</option>
+          <option value="flux-realism">Flux Realism (Photoreal)</option>
+          <option value="flux-anime">Flux Anime</option>
+          <option value="flux-3d">Flux 3D</option>
+          <option value="turbo">Turbo (Fast)</option>
+        </select>
+      </label>
       <label>Size
         <select id="imageSize">
-          <option value="1024x1024">Square 1024</option>
-          <option value="1280x720">Landscape 1280×720</option>
+          <option value="1024x1024">Square 1024×1024</option>
+          <option value="1920x1080">Full HD 1920×1080</option>
+          <option value="1280x720">HD 1280×720</option>
+          <option value="1080x1920">Portrait HD 1080×1920</option>
           <option value="720x1280">Portrait 720×1280</option>
         </select>
       </label>
@@ -631,6 +671,21 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
     </div>
 
     <div class="options-bar" id="videoOptions" hidden>
+      <label>AI Engine
+        <select id="videoModel">
+          <option value="flux">Cinematic (Flux)</option>
+          <option value="flux-realism">Realistic</option>
+          <option value="flux-anime">Anime</option>
+          <option value="turbo">Turbo (Fast)</option>
+        </select>
+      </label>
+      <label>Resolution
+        <select id="videoRes">
+          <option value="640x360">360p (Fast)</option>
+          <option value="1280x720">HD 720p</option>
+          <option value="1920x1080">Full HD 1080p</option>
+        </select>
+      </label>
       <label>Frames
         <select id="videoFrames">
           <option value="6">6 frames</option>
@@ -1050,7 +1105,14 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
     const history = (state.current.messages || []).filter((m) => m.type === "text").slice(-10)
       .map((m) => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
     const messages = [
-      { role: "system", content: "You are KingFuryAI, a professional, helpful AI assistant. Answer clearly and accurately." },
+      { role: "system", content:
+        "You are KingFuryAI, a professional, friendly and highly knowledgeable AI assistant. " +
+        "For every question, respond quickly and clearly using this structure: (1) a short, direct definition or answer first, " +
+        "(2) a simple explanation with real-world context, and (3) an easy example or vivid description so the user can picture it in their mind. " +
+        "Always use plain, everyday language that anyone can understand. " +
+        "IMPORTANT: Do NOT use any programming or coding terms, code snippets, function names, or technical developer jargon in normal answers. " +
+        "Only provide code when the user EXPLICITLY asks you to build or write a website, an app, or a coding/programming project — in that case, write proper, complete code. " +
+        "Keep answers well-organized, accurate and concise." },
       ...history,
     ];
 
@@ -1080,19 +1142,20 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
   async function runImage(text) {
     const style = $("imageStyle").value;
     const [w, h] = $("imageSize").value.split("x");
+    const imgModel = $("imageModel") ? $("imageModel").value : "flux";
     const prompt = style ? `${text}, ${style}` : text;
     const { bubble, nameEl } = addBotShell();
     nameEl.textContent = "KingFuryAI · Image";
-    bubble.innerHTML = `<span class="typing"><span></span><span></span><span></span></span> Painting your image...`;
+    bubble.innerHTML = `<span class="typing"><span></span><span></span><span></span></span> Painting your ${w}×${h} image...`;
 
     let url;
     try {
       const r = await fetch("/api/image", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt, width: w, height: h }) });
+        body: JSON.stringify({ prompt, width: w, height: h, model: imgModel }) });
       if (r.ok) url = (await r.json()).url; else throw new Error("backend");
     } catch {
       const seed = Math.floor(Math.random() * 1e9);
-      url = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + `?width=${w}&height=${h}&seed=${seed}&nologo=true`;
+      url = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + `?width=${w}&height=${h}&seed=${seed}&model=${encodeURIComponent(imgModel)}&nologo=true`;
     }
 
     await loadImage(url);
@@ -1113,15 +1176,17 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
   async function runVideo(text) {
     const frameCount = parseInt($("videoFrames").value, 10) || 8;
     const speed = parseInt($("videoSpeed").value, 10) || 400;
+    const vidModel = $("videoModel") ? $("videoModel").value : "flux";
+    const [W, H] = ($("videoRes") ? $("videoRes").value : "640x360").split("x").map(Number);
     const { bubble, nameEl } = addBotShell();
     nameEl.textContent = "KingFuryAI · Video";
-    bubble.innerHTML = `<span class="typing"><span></span><span></span><span></span></span> Generating <span class="fc">0</span>/${frameCount} frames...`;
+    bubble.innerHTML = `<span class="typing"><span></span><span></span><span></span></span> Generating <span class="fc">0</span>/${frameCount} frames at ${W}×${H}...`;
     const counter = bubble.querySelector(".fc");
-    const W = 640, H = 360, frames = [];
+    const frames = [];
     for (let i = 0; i < frameCount; i++) {
       const seed = 1000 + i * 7;
       const motion = motionPhrase(text, i, frameCount);
-      const url = "https://image.pollinations.ai/prompt/" + encodeURIComponent(motion) + `?width=${W}&height=${H}&seed=${seed}&nologo=true`;
+      const url = "https://image.pollinations.ai/prompt/" + encodeURIComponent(motion) + `?width=${W}&height=${H}&seed=${seed}&model=${encodeURIComponent(vidModel)}&nologo=true`;
       frames.push(await loadImage(url));
       if (counter) counter.textContent = String(i + 1);
     }
@@ -1130,11 +1195,12 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
     bubble.appendChild(canvas);
     const ctx = canvas.getContext("2d");
     let idx = 0, playing = true;
+    const fontSize = Math.max(12, Math.round(H / 26));
     function draw() {
       ctx.drawImage(frames[idx], 0, 0, W, H);
-      ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(0, H - 28, W, 28);
-      ctx.fillStyle = "#fff"; ctx.font = "14px Plus Jakarta Sans, sans-serif";
-      ctx.fillText("KingFuryAI · " + text.slice(0, 56), 10, H - 9);
+      ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(0, H - (fontSize + 14), W, fontSize + 14);
+      ctx.fillStyle = "#fff"; ctx.font = fontSize + "px Plus Jakarta Sans, sans-serif";
+      ctx.fillText("KingFuryAI · " + text.slice(0, 56), 12, H - 10);
     }
     draw();
     setInterval(() => { if (playing) { idx = (idx + 1) % frames.length; draw(); } }, speed);

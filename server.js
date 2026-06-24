@@ -131,14 +131,18 @@ app.post("/api/chat", async (req, res) => {
 });
 
 // ---- AI: Image (returns a generation URL) ------------------------------
+const IMAGE_MODELS = ["flux", "flux-realism", "flux-anime", "flux-3d", "turbo"];
 app.post("/api/image", (req, res) => {
-  const { prompt = "", width = 1024, height = 1024 } = req.body || {};
+  const { prompt = "", width = 1024, height = 1024, model = "flux" } = req.body || {};
   if (!prompt.trim()) return res.status(400).json({ error: "Prompt required" });
+  const w = Math.min(parseInt(width, 10) || 1024, 1920);
+  const h = Math.min(parseInt(height, 10) || 1024, 1920);
+  const m = IMAGE_MODELS.includes(model) ? model : "flux";
   const seed = Math.floor(Math.random() * 1e9);
   const url =
     "https://image.pollinations.ai/prompt/" +
     encodeURIComponent(prompt) +
-    `?width=${width}&height=${height}&seed=${seed}&nologo=true`;
+    `?width=${w}&height=${h}&seed=${seed}&model=${encodeURIComponent(m)}&nologo=true`;
   res.json({ url });
 });
 

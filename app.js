@@ -244,7 +244,14 @@
     const history = (state.current.messages || []).filter((m) => m.type === "text").slice(-10)
       .map((m) => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
     const messages = [
-      { role: "system", content: "You are KingFuryAI, a professional, helpful AI assistant. Answer clearly and accurately." },
+      { role: "system", content:
+        "You are KingFuryAI, a professional, friendly and highly knowledgeable AI assistant. " +
+        "For every question, respond quickly and clearly using this structure: (1) a short, direct definition or answer first, " +
+        "(2) a simple explanation with real-world context, and (3) an easy example or vivid description so the user can picture it in their mind. " +
+        "Always use plain, everyday language that anyone can understand. " +
+        "IMPORTANT: Do NOT use any programming or coding terms, code snippets, function names, or technical developer jargon in normal answers. " +
+        "Only provide code when the user EXPLICITLY asks you to build or write a website, an app, or a coding/programming project — in that case, write proper, complete code. " +
+        "Keep answers well-organized, accurate and concise." },
       ...history,
     ];
 
@@ -274,19 +281,20 @@
   async function runImage(text) {
     const style = $("imageStyle").value;
     const [w, h] = $("imageSize").value.split("x");
+    const imgModel = $("imageModel") ? $("imageModel").value : "flux";
     const prompt = style ? `${text}, ${style}` : text;
     const { bubble, nameEl } = addBotShell();
     nameEl.textContent = "KingFuryAI · Image";
-    bubble.innerHTML = `<span class="typing"><span></span><span></span><span></span></span> Painting your image...`;
+    bubble.innerHTML = `<span class="typing"><span></span><span></span><span></span></span> Painting your ${w}×${h} image...`;
 
     let url;
     try {
       const r = await fetch("/api/image", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt, width: w, height: h }) });
+        body: JSON.stringify({ prompt, width: w, height: h, model: imgModel }) });
       if (r.ok) url = (await r.json()).url; else throw new Error("backend");
     } catch {
       const seed = Math.floor(Math.random() * 1e9);
-      url = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + `?width=${w}&height=${h}&seed=${seed}&nologo=true`;
+      url = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + `?width=${w}&height=${h}&seed=${seed}&model=${encodeURIComponent(imgModel)}&nologo=true`;
     }
 
     await loadImage(url);
@@ -307,15 +315,17 @@
   async function runVideo(text) {
     const frameCount = parseInt($("videoFrames").value, 10) || 8;
     const speed = parseInt($("videoSpeed").value, 10) || 400;
+    const vidModel = $("videoModel") ? $("videoModel").value : "flux";
+    const [W, H] = ($("videoRes") ? $("videoRes").value : "640x360").split("x").map(Number);
     const { bubble, nameEl } = addBotShell();
     nameEl.textContent = "KingFuryAI · Video";
-    bubble.innerHTML = `<span class="typing"><span></span><span></span><span></span></span> Generating <span class="fc">0</span>/${frameCount} frames...`;
+    bubble.innerHTML = `<span class="typing"><span></span><span></span><span></span></span> Generating <span class="fc">0</span>/${frameCount} frames at ${W}×${H}...`;
     const counter = bubble.querySelector(".fc");
-    const W = 640, H = 360, frames = [];
+    const frames = [];
     for (let i = 0; i < frameCount; i++) {
       const seed = 1000 + i * 7;
       const motion = motionPhrase(text, i, frameCount);
-      const url = "https://image.pollinations.ai/prompt/" + encodeURIComponent(motion) + `?width=${W}&height=${H}&seed=${seed}&nologo=true`;
+      const url = "https://image.pollinations.ai/prompt/" + encodeURIComponent(motion) + `?width=${W}&height=${H}&seed=${seed}&model=${encodeURIComponent(vidModel)}&nologo=true`;
       frames.push(await loadImage(url));
       if (counter) counter.textContent = String(i + 1);
     }
@@ -324,11 +334,12 @@
     bubble.appendChild(canvas);
     const ctx = canvas.getContext("2d");
     let idx = 0, playing = true;
+    const fontSize = Math.max(12, Math.round(H / 26));
     function draw() {
       ctx.drawImage(frames[idx], 0, 0, W, H);
-      ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(0, H - 28, W, 28);
-      ctx.fillStyle = "#fff"; ctx.font = "14px Plus Jakarta Sans, sans-serif";
-      ctx.fillText("KingFuryAI · " + text.slice(0, 56), 10, H - 9);
+      ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(0, H - (fontSize + 14), W, fontSize + 14);
+      ctx.fillStyle = "#fff"; ctx.font = fontSize + "px Plus Jakarta Sans, sans-serif";
+      ctx.fillText("KingFuryAI · " + text.slice(0, 56), 12, H - 10);
     }
     draw();
     setInterval(() => { if (playing) { idx = (idx + 1) % frames.length; draw(); } }, speed);

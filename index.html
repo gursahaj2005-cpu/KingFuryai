@@ -53,13 +53,27 @@
       <div><strong>3-in-1</strong><span>Chat · Image · Video</span></div>
       <div><strong>1</strong><span>Credit per task</span></div>
     </div>
+
+    <div class="hero-preview">
+      <div class="hp-bar">
+        <span class="hp-dot"></span><span class="hp-dot"></span><span class="hp-dot"></span>
+        <span class="hp-title">KingFuryAI · Workspace</span>
+      </div>
+      <div class="hp-body">
+        <div class="hp-msg hp-user">Explain photosynthesis simply</div>
+        <div class="hp-msg hp-bot">Photosynthesis is how plants make their own food using sunlight, water, and air. Picture a leaf as a tiny kitchen that turns light into energy. 🌱</div>
+        <div class="hp-chips"><span>💬 Chat</span><span>🎨 Image</span><span>🎬 Video</span><span>⚡ Top AI models</span></div>
+      </div>
+    </div>
+
+    <p class="powered-by">Powered by top AI models — Llama 3.3 70B · Nemotron · Flux</p>
   </section>
 
   <section class="features">
     <div class="feature-card">
       <div class="fc-icon">💬</div>
       <h3>Intelligent Chat</h3>
-      <p>Ask anything. Get accurate, fast answers with full conversation memory and code support.</p>
+      <p>Ask anything. Get accurate, fast answers with clear definitions, context, and easy examples.</p>
     </div>
     <div class="feature-card">
       <div class="fc-icon">🎨</div>
@@ -246,10 +260,21 @@
     </div>
 
     <div class="options-bar" id="imageOptions" hidden>
+      <label>AI Model
+        <select id="imageModel">
+          <option value="flux">Flux (Best Quality)</option>
+          <option value="flux-realism">Flux Realism (Photoreal)</option>
+          <option value="flux-anime">Flux Anime</option>
+          <option value="flux-3d">Flux 3D</option>
+          <option value="turbo">Turbo (Fast)</option>
+        </select>
+      </label>
       <label>Size
         <select id="imageSize">
-          <option value="1024x1024">Square 1024</option>
-          <option value="1280x720">Landscape 1280×720</option>
+          <option value="1024x1024">Square 1024×1024</option>
+          <option value="1920x1080">Full HD 1920×1080</option>
+          <option value="1280x720">HD 1280×720</option>
+          <option value="1080x1920">Portrait HD 1080×1920</option>
           <option value="720x1280">Portrait 720×1280</option>
         </select>
       </label>
@@ -265,6 +290,21 @@
     </div>
 
     <div class="options-bar" id="videoOptions" hidden>
+      <label>AI Engine
+        <select id="videoModel">
+          <option value="flux">Cinematic (Flux)</option>
+          <option value="flux-realism">Realistic</option>
+          <option value="flux-anime">Anime</option>
+          <option value="turbo">Turbo (Fast)</option>
+        </select>
+      </label>
+      <label>Resolution
+        <select id="videoRes">
+          <option value="640x360">360p (Fast)</option>
+          <option value="1280x720">HD 720p</option>
+          <option value="1920x1080">Full HD 1080p</option>
+        </select>
+      </label>
       <label>Frames
         <select id="videoFrames">
           <option value="6">6 frames</option>
