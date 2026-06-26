@@ -456,7 +456,39 @@
         Continue with GitHub
       </button>
 
-      <div class="auth-divider"><span>secure sign in</span></div>
+      <div class="auth-divider"><span>or continue with</span></div>
+
+      <div class="auth-tabs">
+        <button class="auth-tab active" data-authtab="email" type="button">📧 Email</button>
+        <button class="auth-tab" data-authtab="mobile" type="button">📱 Mobile number</button>
+      </div>
+
+      <!-- Email + password form -->
+      <form class="auth-form" id="emailForm">
+        <input type="text" id="emailName" class="auth-input" placeholder="Full name" autocomplete="name" />
+        <input type="email" id="emailInput" class="auth-input" placeholder="Email address" autocomplete="email" required />
+        <input type="password" id="passwordInput" class="auth-input" placeholder="Password (min 6 characters)" autocomplete="current-password" required />
+        <button type="submit" class="btn btn-primary btn-block" id="emailSubmit">Sign up</button>
+      </form>
+
+      <!-- Mobile number form -->
+      <form class="auth-form" id="mobileForm" hidden>
+        <div class="phone-row">
+          <select id="countryCode" class="auth-input cc">
+            <option value="+91">🇮🇳 +91</option>
+            <option value="+1">🇺🇸 +1</option>
+            <option value="+44">🇬🇧 +44</option>
+            <option value="+61">🇦🇺 +61</option>
+            <option value="+971">🇦🇪 +971</option>
+            <option value="+880">🇧🇩 +880</option>
+          </select>
+          <input type="tel" id="mobileInput" class="auth-input" placeholder="Mobile number" autocomplete="tel" />
+        </div>
+        <div id="otpRow" hidden>
+          <input type="text" id="otpInput" class="auth-input" placeholder="Enter 6-digit OTP" inputmode="numeric" maxlength="6" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="mobileSubmit">Send OTP</button>
+      </form>
 
       <p class="auth-toggle" id="authToggleText">Already have an account? <a id="authToggle">Sign in</a></p>
       <p class="auth-note" id="authNote"></p>

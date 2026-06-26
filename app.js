@@ -559,32 +559,109 @@
     }
   }
 
+  let pendingOtp = null, pendingPhone = null;
+
   function bindAuth() {
     $("githubBtn").addEventListener("click", () => startOAuth("github"));
     $("googleBtn").addEventListener("click", () => startOAuth("google"));
     $("logoutBtn").addEventListener("click", logout);
     $("authToggle").addEventListener("click", toggleAuthMode);
-    // show OAuth error if redirected back with one
-    const note = $("authNote");
-    if (location.hash.indexOf("error=") !== -1) {
-      note.textContent = "Sign in failed. Please try again.";
-      note.className = "auth-note err";
-    }
+    qsa(".auth-tab").forEach((t) => t.addEventListener("click", () => switchAuthTab(t.dataset.authtab)));
+    $("emailForm").addEventListener("submit", (e) => { e.preventDefault(); submitEmail(); });
+    $("mobileForm").addEventListener("submit", (e) => { e.preventDefault(); submitMobile(); });
+    if (location.hash.indexOf("error=") !== -1) setNote("Sign in failed. Please try again.", "err");
+    applyAuthMode();
+  }
+
+  function setNote(msg, kind) { const n = $("authNote"); n.textContent = msg || ""; n.className = "auth-note " + (kind || ""); }
+
+  function switchAuthTab(tab) {
+    qsa(".auth-tab").forEach((t) => t.classList.toggle("active", t.dataset.authtab === tab));
+    $("emailForm").hidden = tab !== "email";
+    $("mobileForm").hidden = tab !== "mobile";
+    setNote("");
   }
 
   function toggleAuthMode() {
     state.authMode = state.authMode === "signup" ? "signin" : "signup";
-    if (state.authMode === "signup") {
-      $("authTitle").textContent = "Create your account";
-      $("authSub").innerHTML = "Sign up to get <strong>100 free credits</strong> and start creating.";
-      $("authToggleText").innerHTML = 'Already have an account? <a id="authToggle">Sign in</a>';
+    applyAuthMode();
+  }
+
+  function applyAuthMode() {
+    const signup = state.authMode === "signup";
+    $("authTitle").textContent = signup ? "Create your account" : "Welcome back";
+    $("authSub").innerHTML = signup
+      ? "Sign up to get <strong>100 free credits</strong> and start creating."
+      : "Sign in to continue to your workspace.";
+    $("authToggleText").innerHTML = signup
+      ? 'Already have an account? <a id="authToggle">Sign in</a>'
+      : 'New here? <a id="authToggle">Create an account</a>';
+    $("authToggle").addEventListener("click", toggleAuthMode); // element was replaced
+    $("emailName").hidden = !signup;                 // full name only for sign up
+    $("emailSubmit").textContent = signup ? "Sign up" : "Sign in";
+    resetMobile();
+    setNote("");
+  }
+
+  // --- Local account store (demo; a real app would use a server + database) ---
+  function accounts() { try { return JSON.parse(localStorage.getItem("kf_accounts")) || {}; } catch { return {}; } }
+  function saveAccounts(a) { localStorage.setItem("kf_accounts", JSON.stringify(a)); }
+  function hashPass(s) { let h = 0; for (let i = 0; i < s.length; i++) { h = (h * 31 + s.charCodeAt(i)) | 0; } return "h" + h; }
+
+  function submitEmail() {
+    const email = $("emailInput").value.trim().toLowerCase();
+    const pass = $("passwordInput").value;
+    const name = $("emailName").value.trim();
+    const signup = state.authMode === "signup";
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return setNote("Please enter a valid email address.", "err");
+    if (pass.length < 6) return setNote("Password must be at least 6 characters.", "err");
+    const accs = accounts();
+    if (signup) {
+      if (accs[email]) return setNote("An account with this email already exists. Try signing in.", "err");
+      accs[email] = { name: name || email.split("@")[0], pass: hashPass(pass) };
+      saveAccounts(accs);
+      finishAuth({ id: "em_" + email, name: accs[email].name, avatar: "", provider: "email", email });
     } else {
-      $("authTitle").textContent = "Welcome back";
-      $("authSub").innerHTML = "Sign in to continue to your workspace.";
-      $("authToggleText").innerHTML = "New here? <a id=\"authToggle\">Create an account</a>";
+      if (!accs[email] || accs[email].pass !== hashPass(pass)) return setNote("Invalid email or password.", "err");
+      finishAuth({ id: "em_" + email, name: accs[email].name, avatar: "", provider: "email", email });
     }
-    // re-bind toggle (innerHTML replaced the element)
-    $("authToggle").addEventListener("click", toggleAuthMode);
+  }
+
+  function resetMobile() {
+    pendingOtp = null; pendingPhone = null;
+    if ($("otpRow")) $("otpRow").hidden = true;
+    if ($("mobileSubmit")) $("mobileSubmit").textContent = "Send OTP";
+    if ($("otpInput")) $("otpInput").value = "";
+  }
+
+  function submitMobile() {
+    const num = $("mobileInput").value.trim().replace(/[\s-]/g, "");
+    const cc = $("countryCode").value;
+    if (!pendingOtp) {
+      if (!/^\d{6,14}$/.test(num)) return setNote("Please enter a valid mobile number.", "err");
+      pendingPhone = cc + " " + num;
+      pendingOtp = String(Math.floor(100000 + Math.random() * 900000));
+      $("otpRow").hidden = false;
+      $("mobileSubmit").textContent = "Verify & Continue";
+      // A live app sends this via an SMS provider (Twilio/Firebase). In demo we display it.
+      setNote("Demo OTP for " + pendingPhone + " is " + pendingOtp + " — enter it above.", "ok");
+    } else {
+      const otp = $("otpInput").value.trim();
+      if (otp !== pendingOtp) return setNote("Incorrect OTP. Please try again.", "err");
+      const phone = pendingPhone;
+      resetMobile();
+      finishAuth({ id: "mo_" + phone.replace(/\D/g, ""), name: phone, avatar: "", provider: "mobile", phone });
+    }
+  }
+
+  function finishAuth(user) {
+    state.user = user;
+    localStorage.setItem("kf_user", JSON.stringify(user));
+    renderAuthUI();
+    ["emailInput", "passwordInput", "emailName", "mobileInput", "otpInput"].forEach((id) => { const el = $(id); if (el) el.value = ""; });
+    setNote("");
+    toast("Welcome, " + (user.name || "user") + "!", "ok");
+    go("account");
   }
 
   function startOAuth(provider) {

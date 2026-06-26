@@ -338,7 +338,20 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
 .oauth-btn img { width: 20px; height: 20px; }
 .auth-divider { display: flex; align-items: center; gap: 12px; margin: 22px 0 18px; color: var(--text-faint); font-size: 12px; text-transform: uppercase; letter-spacing: .1em; }
 .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
-.auth-toggle { font-size: 14px; color: var(--text-dim); }
+.auth-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.auth-tab { flex: 1; padding: 9px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-dim);
+  border-radius: 10px; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: .15s; }
+.auth-tab:hover { color: var(--text); }
+.auth-tab.active { background: var(--grad-soft); color: #fff; border-color: var(--border-light); }
+.auth-form { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.auth-input { width: 100%; background: var(--surface-2); color: var(--text); border: 1px solid var(--border-light);
+  border-radius: 11px; padding: 12px 14px; font-size: 14.5px; font-family: inherit; outline: none; transition: border-color .15s; }
+.auth-input:focus { border-color: var(--accent); }
+.auth-input::placeholder { color: var(--text-faint); }
+.phone-row { display: flex; gap: 8px; }
+.phone-row .cc { width: 110px; flex-shrink: 0; }
+.auth-form .btn { margin-top: 4px; }
+.auth-toggle { font-size: 14px; color: var(--text-dim); margin-top: 18px; }
 .auth-toggle a { color: var(--accent-2); font-weight: 600; cursor: pointer; }
 .auth-toggle a:hover { text-decoration: underline; }
 .auth-note { font-size: 13px; margin-top: 12px; min-height: 0; }

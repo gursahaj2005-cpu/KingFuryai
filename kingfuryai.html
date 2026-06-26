@@ -349,7 +349,20 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
 .oauth-btn img { width: 20px; height: 20px; }
 .auth-divider { display: flex; align-items: center; gap: 12px; margin: 22px 0 18px; color: var(--text-faint); font-size: 12px; text-transform: uppercase; letter-spacing: .1em; }
 .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
-.auth-toggle { font-size: 14px; color: var(--text-dim); }
+.auth-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.auth-tab { flex: 1; padding: 9px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-dim);
+  border-radius: 10px; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: .15s; }
+.auth-tab:hover { color: var(--text); }
+.auth-tab.active { background: var(--grad-soft); color: #fff; border-color: var(--border-light); }
+.auth-form { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.auth-input { width: 100%; background: var(--surface-2); color: var(--text); border: 1px solid var(--border-light);
+  border-radius: 11px; padding: 12px 14px; font-size: 14.5px; font-family: inherit; outline: none; transition: border-color .15s; }
+.auth-input:focus { border-color: var(--accent); }
+.auth-input::placeholder { color: var(--text-faint); }
+.phone-row { display: flex; gap: 8px; }
+.phone-row .cc { width: 110px; flex-shrink: 0; }
+.auth-form .btn { margin-top: 4px; }
+.auth-toggle { font-size: 14px; color: var(--text-dim); margin-top: 18px; }
 .auth-toggle a { color: var(--accent-2); font-weight: 600; cursor: pointer; }
 .auth-toggle a:hover { text-decoration: underline; }
 .auth-note { font-size: 13px; margin-top: 12px; min-height: 0; }
@@ -867,7 +880,39 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
         Continue with GitHub
       </button>
 
-      <div class="auth-divider"><span>secure sign in</span></div>
+      <div class="auth-divider"><span>or continue with</span></div>
+
+      <div class="auth-tabs">
+        <button class="auth-tab active" data-authtab="email" type="button">📧 Email</button>
+        <button class="auth-tab" data-authtab="mobile" type="button">📱 Mobile number</button>
+      </div>
+
+      <!-- Email + password form -->
+      <form class="auth-form" id="emailForm">
+        <input type="text" id="emailName" class="auth-input" placeholder="Full name" autocomplete="name" />
+        <input type="email" id="emailInput" class="auth-input" placeholder="Email address" autocomplete="email" required />
+        <input type="password" id="passwordInput" class="auth-input" placeholder="Password (min 6 characters)" autocomplete="current-password" required />
+        <button type="submit" class="btn btn-primary btn-block" id="emailSubmit">Sign up</button>
+      </form>
+
+      <!-- Mobile number form -->
+      <form class="auth-form" id="mobileForm" hidden>
+        <div class="phone-row">
+          <select id="countryCode" class="auth-input cc">
+            <option value="+91">🇮🇳 +91</option>
+            <option value="+1">🇺🇸 +1</option>
+            <option value="+44">🇬🇧 +44</option>
+            <option value="+61">🇦🇺 +61</option>
+            <option value="+971">🇦🇪 +971</option>
+            <option value="+880">🇧🇩 +880</option>
+          </select>
+          <input type="tel" id="mobileInput" class="auth-input" placeholder="Mobile number" autocomplete="tel" />
+        </div>
+        <div id="otpRow" hidden>
+          <input type="text" id="otpInput" class="auth-input" placeholder="Enter 6-digit OTP" inputmode="numeric" maxlength="6" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="mobileSubmit">Send OTP</button>
+      </form>
 
       <p class="auth-toggle" id="authToggleText">Already have an account? <a id="authToggle">Sign in</a></p>
       <p class="auth-note" id="authNote"></p>
@@ -1482,32 +1527,109 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
     }
   }
 
+  let pendingOtp = null, pendingPhone = null;
+
   function bindAuth() {
     $("githubBtn").addEventListener("click", () => startOAuth("github"));
     $("googleBtn").addEventListener("click", () => startOAuth("google"));
     $("logoutBtn").addEventListener("click", logout);
     $("authToggle").addEventListener("click", toggleAuthMode);
-    // show OAuth error if redirected back with one
-    const note = $("authNote");
-    if (location.hash.indexOf("error=") !== -1) {
-      note.textContent = "Sign in failed. Please try again.";
-      note.className = "auth-note err";
-    }
+    qsa(".auth-tab").forEach((t) => t.addEventListener("click", () => switchAuthTab(t.dataset.authtab)));
+    $("emailForm").addEventListener("submit", (e) => { e.preventDefault(); submitEmail(); });
+    $("mobileForm").addEventListener("submit", (e) => { e.preventDefault(); submitMobile(); });
+    if (location.hash.indexOf("error=") !== -1) setNote("Sign in failed. Please try again.", "err");
+    applyAuthMode();
+  }
+
+  function setNote(msg, kind) { const n = $("authNote"); n.textContent = msg || ""; n.className = "auth-note " + (kind || ""); }
+
+  function switchAuthTab(tab) {
+    qsa(".auth-tab").forEach((t) => t.classList.toggle("active", t.dataset.authtab === tab));
+    $("emailForm").hidden = tab !== "email";
+    $("mobileForm").hidden = tab !== "mobile";
+    setNote("");
   }
 
   function toggleAuthMode() {
     state.authMode = state.authMode === "signup" ? "signin" : "signup";
-    if (state.authMode === "signup") {
-      $("authTitle").textContent = "Create your account";
-      $("authSub").innerHTML = "Sign up to get <strong>100 free credits</strong> and start creating.";
-      $("authToggleText").innerHTML = 'Already have an account? <a id="authToggle">Sign in</a>';
+    applyAuthMode();
+  }
+
+  function applyAuthMode() {
+    const signup = state.authMode === "signup";
+    $("authTitle").textContent = signup ? "Create your account" : "Welcome back";
+    $("authSub").innerHTML = signup
+      ? "Sign up to get <strong>100 free credits</strong> and start creating."
+      : "Sign in to continue to your workspace.";
+    $("authToggleText").innerHTML = signup
+      ? 'Already have an account? <a id="authToggle">Sign in</a>'
+      : 'New here? <a id="authToggle">Create an account</a>';
+    $("authToggle").addEventListener("click", toggleAuthMode); // element was replaced
+    $("emailName").hidden = !signup;                 // full name only for sign up
+    $("emailSubmit").textContent = signup ? "Sign up" : "Sign in";
+    resetMobile();
+    setNote("");
+  }
+
+  // --- Local account store (demo; a real app would use a server + database) ---
+  function accounts() { try { return JSON.parse(localStorage.getItem("kf_accounts")) || {}; } catch { return {}; } }
+  function saveAccounts(a) { localStorage.setItem("kf_accounts", JSON.stringify(a)); }
+  function hashPass(s) { let h = 0; for (let i = 0; i < s.length; i++) { h = (h * 31 + s.charCodeAt(i)) | 0; } return "h" + h; }
+
+  function submitEmail() {
+    const email = $("emailInput").value.trim().toLowerCase();
+    const pass = $("passwordInput").value;
+    const name = $("emailName").value.trim();
+    const signup = state.authMode === "signup";
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return setNote("Please enter a valid email address.", "err");
+    if (pass.length < 6) return setNote("Password must be at least 6 characters.", "err");
+    const accs = accounts();
+    if (signup) {
+      if (accs[email]) return setNote("An account with this email already exists. Try signing in.", "err");
+      accs[email] = { name: name || email.split("@")[0], pass: hashPass(pass) };
+      saveAccounts(accs);
+      finishAuth({ id: "em_" + email, name: accs[email].name, avatar: "", provider: "email", email });
     } else {
-      $("authTitle").textContent = "Welcome back";
-      $("authSub").innerHTML = "Sign in to continue to your workspace.";
-      $("authToggleText").innerHTML = "New here? <a id=\"authToggle\">Create an account</a>";
+      if (!accs[email] || accs[email].pass !== hashPass(pass)) return setNote("Invalid email or password.", "err");
+      finishAuth({ id: "em_" + email, name: accs[email].name, avatar: "", provider: "email", email });
     }
-    // re-bind toggle (innerHTML replaced the element)
-    $("authToggle").addEventListener("click", toggleAuthMode);
+  }
+
+  function resetMobile() {
+    pendingOtp = null; pendingPhone = null;
+    if ($("otpRow")) $("otpRow").hidden = true;
+    if ($("mobileSubmit")) $("mobileSubmit").textContent = "Send OTP";
+    if ($("otpInput")) $("otpInput").value = "";
+  }
+
+  function submitMobile() {
+    const num = $("mobileInput").value.trim().replace(/[\s-]/g, "");
+    const cc = $("countryCode").value;
+    if (!pendingOtp) {
+      if (!/^\d{6,14}$/.test(num)) return setNote("Please enter a valid mobile number.", "err");
+      pendingPhone = cc + " " + num;
+      pendingOtp = String(Math.floor(100000 + Math.random() * 900000));
+      $("otpRow").hidden = false;
+      $("mobileSubmit").textContent = "Verify & Continue";
+      // A live app sends this via an SMS provider (Twilio/Firebase). In demo we display it.
+      setNote("Demo OTP for " + pendingPhone + " is " + pendingOtp + " — enter it above.", "ok");
+    } else {
+      const otp = $("otpInput").value.trim();
+      if (otp !== pendingOtp) return setNote("Incorrect OTP. Please try again.", "err");
+      const phone = pendingPhone;
+      resetMobile();
+      finishAuth({ id: "mo_" + phone.replace(/\D/g, ""), name: phone, avatar: "", provider: "mobile", phone });
+    }
+  }
+
+  function finishAuth(user) {
+    state.user = user;
+    localStorage.setItem("kf_user", JSON.stringify(user));
+    renderAuthUI();
+    ["emailInput", "passwordInput", "emailName", "mobileInput", "otpInput"].forEach((id) => { const el = $(id); if (el) el.value = ""; });
+    setNote("");
+    toast("Welcome, " + (user.name || "user") + "!", "ok");
+    go("account");
   }
 
   function startOAuth(provider) {
