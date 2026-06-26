@@ -33,6 +33,12 @@
       <span class="credit-label">credits</span>
     </div>
     <span class="plan-badge" id="planBadge">Free</span>
+    <button class="btn btn-ghost" id="authNavBtn" data-nav="auth">Sign in</button>
+    <div class="user-chip" id="userChip" hidden>
+      <img id="userAvatar" class="user-avatar" alt="" onerror="this.style.display='none'" />
+      <span id="userName"></span>
+      <button class="icon-btn" id="logoutBtn" title="Log out">⎋</button>
+    </div>
     <button class="btn btn-primary" data-nav="pricing">Upgrade</button>
   </div>
 </header>
@@ -429,6 +435,32 @@
     <div class="ledger">
       <h3>Recent activity</h3>
       <ul id="ledgerList" class="ledger-list"><li class="ledger-empty">No activity yet.</li></ul>
+    </div>
+  </section>
+</main>
+
+<!-- ===================== AUTH (SIGN IN / SIGN UP) ===================== -->
+<main class="view" id="view-auth">
+  <section class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-logo">⚡</div>
+      <h1 id="authTitle">Create your account</h1>
+      <p id="authSub">Sign up to get <strong>100 free credits</strong> and start creating.</p>
+
+      <button class="oauth-btn" id="googleBtn">
+        <img src="https://cdn.simpleicons.org/google" alt="" onerror="this.style.display='none'" />
+        Continue with Google
+      </button>
+      <button class="oauth-btn" id="githubBtn">
+        <img src="https://cdn.simpleicons.org/github/ffffff" alt="" onerror="this.style.display='none'" />
+        Continue with GitHub
+      </button>
+
+      <div class="auth-divider"><span>secure sign in</span></div>
+
+      <p class="auth-toggle" id="authToggleText">Already have an account? <a id="authToggle">Sign in</a></p>
+      <p class="auth-note" id="authNote"></p>
+      <p class="auth-terms">By continuing you agree to KingFuryAI's Terms &amp; Privacy Policy.</p>
     </div>
   </section>
 </main>

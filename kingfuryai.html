@@ -333,6 +333,36 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
 .footer-bottom { max-width: 1120px; margin: 36px auto 0; padding-top: 22px; border-top: 1px solid var(--border);
   display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--text-dim); font-size: 13px; }
 
+/* ============ Auth (sign in / sign up) ============ */
+.auth-wrap { min-height: calc(100vh - 65px); display: grid; place-items: center; padding: 40px 20px; }
+.auth-card { width: 100%; max-width: 420px; background: var(--surface); border: 1px solid var(--border-light); border-radius: 22px;
+  padding: 40px 34px; text-align: center; box-shadow: var(--shadow); }
+.auth-logo { width: 58px; height: 58px; border-radius: 16px; background: var(--grad); display: grid; place-items: center;
+  font-size: 28px; margin: 0 auto 18px; box-shadow: var(--shadow-glow); }
+.auth-card h1 { font-size: 26px; font-weight: 800; margin-bottom: 8px; letter-spacing: -.02em; }
+.auth-card > p { color: var(--text-dim); font-size: 14.5px; margin-bottom: 26px; line-height: 1.5; }
+.auth-card > p strong { color: var(--text); }
+.oauth-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 11px; padding: 13px;
+  background: var(--surface-2); border: 1px solid var(--border-light); color: var(--text); border-radius: 12px;
+  font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer; margin-bottom: 12px; transition: .18s; }
+.oauth-btn:hover { border-color: var(--accent); background: var(--surface-3); transform: translateY(-1px); }
+.oauth-btn img { width: 20px; height: 20px; }
+.auth-divider { display: flex; align-items: center; gap: 12px; margin: 22px 0 18px; color: var(--text-faint); font-size: 12px; text-transform: uppercase; letter-spacing: .1em; }
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.auth-toggle { font-size: 14px; color: var(--text-dim); }
+.auth-toggle a { color: var(--accent-2); font-weight: 600; cursor: pointer; }
+.auth-toggle a:hover { text-decoration: underline; }
+.auth-note { font-size: 13px; margin-top: 12px; min-height: 0; }
+.auth-note.err { color: var(--danger); }
+.auth-note.ok { color: var(--ok); }
+.auth-terms { font-size: 11px; color: var(--text-faint); margin-top: 18px; line-height: 1.5; }
+
+/* User chip in nav */
+.user-chip { display: flex; align-items: center; gap: 8px; background: var(--surface-2); border: 1px solid var(--border-light);
+  padding: 5px 8px 5px 6px; border-radius: 30px; font-size: 13px; font-weight: 600; }
+.user-avatar { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; background: var(--grad); }
+.user-chip span { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* ============ Modal ============ */
 .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.66); display: grid; place-items: center; z-index: 60; padding: 20px; backdrop-filter: blur(4px); }
 .modal { width: 100%; max-width: 440px; background: var(--surface); border: 1px solid var(--border-light); border-radius: 20px; box-shadow: var(--shadow); overflow: hidden; animation: pop .25s ease; }
@@ -414,6 +444,12 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
       <span class="credit-label">credits</span>
     </div>
     <span class="plan-badge" id="planBadge">Free</span>
+    <button class="btn btn-ghost" id="authNavBtn" data-nav="auth">Sign in</button>
+    <div class="user-chip" id="userChip" hidden>
+      <img id="userAvatar" class="user-avatar" alt="" onerror="this.style.display='none'" />
+      <span id="userName"></span>
+      <button class="icon-btn" id="logoutBtn" title="Log out">⎋</button>
+    </div>
     <button class="btn btn-primary" data-nav="pricing">Upgrade</button>
   </div>
 </header>
@@ -814,6 +850,32 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
   </section>
 </main>
 
+<!-- ===================== AUTH (SIGN IN / SIGN UP) ===================== -->
+<main class="view" id="view-auth">
+  <section class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-logo">⚡</div>
+      <h1 id="authTitle">Create your account</h1>
+      <p id="authSub">Sign up to get <strong>100 free credits</strong> and start creating.</p>
+
+      <button class="oauth-btn" id="googleBtn">
+        <img src="https://cdn.simpleicons.org/google" alt="" onerror="this.style.display='none'" />
+        Continue with Google
+      </button>
+      <button class="oauth-btn" id="githubBtn">
+        <img src="https://cdn.simpleicons.org/github/ffffff" alt="" onerror="this.style.display='none'" />
+        Continue with GitHub
+      </button>
+
+      <div class="auth-divider"><span>secure sign in</span></div>
+
+      <p class="auth-toggle" id="authToggleText">Already have an account? <a id="authToggle">Sign in</a></p>
+      <p class="auth-note" id="authNote"></p>
+      <p class="auth-terms">By continuing you agree to KingFuryAI's Terms &amp; Privacy Policy.</p>
+    </div>
+  </section>
+</main>
+
 <!-- ===================== CHECKOUT MODAL ===================== -->
 <div class="modal-overlay" id="checkoutModal" hidden>
   <div class="modal checkout">
@@ -902,7 +964,7 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
   // Initialise credits on first visit
   if (localStorage.getItem("kf_credits") === null) store.credits = FREE_CREDITS;
 
-  const state = { mode: "chat", busy: false, sessions: [], current: null, serverCfg: null, pendingPlan: null };
+  const state = { mode: "chat", busy: false, sessions: [], current: null, serverCfg: null, pendingPlan: null, user: null, authMode: "signup" };
 
   const $ = (id) => document.getElementById(id);
   const qsa = (s) => Array.from(document.querySelectorAll(s));
@@ -926,10 +988,12 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
     bindPricing();
     bindAccount();
     bindCheckout();
+    bindAuth();
     renderCredits();
     renderSuggestions();
     loadSessions();
     await loadServerConfig();
+    await loadUser();
     // open workspace if hash present
     routeFromHash();
     window.addEventListener("hashchange", routeFromHash);
@@ -1107,12 +1171,13 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
     const messages = [
       { role: "system", content:
         "You are KingFuryAI, a professional, friendly and highly knowledgeable AI assistant. " +
-        "For every question, respond quickly and clearly using this structure: (1) a short, direct definition or answer first, " +
-        "(2) a simple explanation with real-world context, and (3) an easy example or vivid description so the user can picture it in their mind. " +
-        "Always use plain, everyday language that anyone can understand. " +
-        "IMPORTANT: Do NOT use any programming or coding terms, code snippets, function names, or technical developer jargon in normal answers. " +
-        "Only provide code when the user EXPLICITLY asks you to build or write a website, an app, or a coding/programming project — in that case, write proper, complete code. " +
-        "Keep answers well-organized, accurate and concise." },
+        "Answer every question quickly, accurately and in a clear, natural way using plain everyday language, " +
+        "giving enough context that the meaning is easy to understand and easy to picture. " +
+        "Do NOT label your answer with headings or words like 'Definition', 'Explanation', or 'Example' — " +
+        "just answer naturally in flowing sentences or simple points. " +
+        "Do NOT use programming or coding terms, code, or developer jargon UNLESS the user explicitly asks you to build or write " +
+        "a website, an app, or a coding/programming project — only then provide proper, complete code. " +
+        "Keep answers concise, well organized and genuinely helpful." },
       ...history,
     ];
 
@@ -1386,6 +1451,95 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
         <span class="${e.delta < 0 ? "amt-minus" : "amt-plus"}">${e.delta < 0 ? "" : "+"}${e.delta}</span>`;
       ul.appendChild(li);
     });
+  }
+
+  // ---------------- Auth (sign in / sign up) ----------------
+  async function loadUser() {
+    // Try server session first (real OAuth); fall back to local demo user
+    try {
+      const r = await fetch("/api/me");
+      if (r.ok) { const d = await r.json(); if (d.user) state.user = d.user; }
+    } catch { /* standalone */ }
+    if (!state.user) {
+      try { const u = JSON.parse(localStorage.getItem("kf_user")); if (u) state.user = u; } catch {}
+    }
+    renderAuthUI();
+  }
+
+  function renderAuthUI() {
+    const chip = $("userChip");
+    const navBtn = $("authNavBtn");
+    if (state.user) {
+      chip.hidden = false;
+      navBtn.hidden = true;
+      $("userName").textContent = state.user.name || "Account";
+      const av = $("userAvatar");
+      if (state.user.avatar) { av.src = state.user.avatar; av.style.display = ""; }
+      else { av.style.display = "none"; }
+    } else {
+      chip.hidden = true;
+      navBtn.hidden = false;
+    }
+  }
+
+  function bindAuth() {
+    $("githubBtn").addEventListener("click", () => startOAuth("github"));
+    $("googleBtn").addEventListener("click", () => startOAuth("google"));
+    $("logoutBtn").addEventListener("click", logout);
+    $("authToggle").addEventListener("click", toggleAuthMode);
+    // show OAuth error if redirected back with one
+    const note = $("authNote");
+    if (location.hash.indexOf("error=") !== -1) {
+      note.textContent = "Sign in failed. Please try again.";
+      note.className = "auth-note err";
+    }
+  }
+
+  function toggleAuthMode() {
+    state.authMode = state.authMode === "signup" ? "signin" : "signup";
+    if (state.authMode === "signup") {
+      $("authTitle").textContent = "Create your account";
+      $("authSub").innerHTML = "Sign up to get <strong>100 free credits</strong> and start creating.";
+      $("authToggleText").innerHTML = 'Already have an account? <a id="authToggle">Sign in</a>';
+    } else {
+      $("authTitle").textContent = "Welcome back";
+      $("authSub").innerHTML = "Sign in to continue to your workspace.";
+      $("authToggleText").innerHTML = "New here? <a id=\"authToggle\">Create an account</a>";
+    }
+    // re-bind toggle (innerHTML replaced the element)
+    $("authToggle").addEventListener("click", toggleAuthMode);
+  }
+
+  function startOAuth(provider) {
+    const cfg = state.serverCfg;
+    const available = cfg && cfg.authProviders && cfg.authProviders[provider];
+    if (available) {
+      // Real OAuth via backend
+      window.location.href = "/auth/" + provider;
+    } else {
+      // Demo mode (offline / no credentials): create a local account, no error
+      const demoUser = {
+        id: provider + "_demo",
+        name: provider === "github" ? "GitHub User" : "Google User",
+        avatar: "",
+        provider: provider,
+        demo: true,
+      };
+      state.user = demoUser;
+      localStorage.setItem("kf_user", JSON.stringify(demoUser));
+      renderAuthUI();
+      toast(`Signed in with ${provider === "github" ? "GitHub" : "Google"} (demo).`, "ok");
+      go("account");
+    }
+  }
+
+  async function logout() {
+    try { await fetch("/auth/logout", { method: "POST" }); } catch {}
+    localStorage.removeItem("kf_user");
+    state.user = null;
+    renderAuthUI();
+    toast("Signed out.", "ok");
+    go("home");
   }
 
   // ---------------- Helpers ----------------

@@ -41,7 +41,7 @@
   // Initialise credits on first visit
   if (localStorage.getItem("kf_credits") === null) store.credits = FREE_CREDITS;
 
-  const state = { mode: "chat", busy: false, sessions: [], current: null, serverCfg: null, pendingPlan: null };
+  const state = { mode: "chat", busy: false, sessions: [], current: null, serverCfg: null, pendingPlan: null, user: null, authMode: "signup" };
 
   const $ = (id) => document.getElementById(id);
   const qsa = (s) => Array.from(document.querySelectorAll(s));
@@ -65,10 +65,12 @@
     bindPricing();
     bindAccount();
     bindCheckout();
+    bindAuth();
     renderCredits();
     renderSuggestions();
     loadSessions();
     await loadServerConfig();
+    await loadUser();
     // open workspace if hash present
     routeFromHash();
     window.addEventListener("hashchange", routeFromHash);
@@ -246,12 +248,13 @@
     const messages = [
       { role: "system", content:
         "You are KingFuryAI, a professional, friendly and highly knowledgeable AI assistant. " +
-        "For every question, respond quickly and clearly using this structure: (1) a short, direct definition or answer first, " +
-        "(2) a simple explanation with real-world context, and (3) an easy example or vivid description so the user can picture it in their mind. " +
-        "Always use plain, everyday language that anyone can understand. " +
-        "IMPORTANT: Do NOT use any programming or coding terms, code snippets, function names, or technical developer jargon in normal answers. " +
-        "Only provide code when the user EXPLICITLY asks you to build or write a website, an app, or a coding/programming project — in that case, write proper, complete code. " +
-        "Keep answers well-organized, accurate and concise." },
+        "Answer every question quickly, accurately and in a clear, natural way using plain everyday language, " +
+        "giving enough context that the meaning is easy to understand and easy to picture. " +
+        "Do NOT label your answer with headings or words like 'Definition', 'Explanation', or 'Example' — " +
+        "just answer naturally in flowing sentences or simple points. " +
+        "Do NOT use programming or coding terms, code, or developer jargon UNLESS the user explicitly asks you to build or write " +
+        "a website, an app, or a coding/programming project — only then provide proper, complete code. " +
+        "Keep answers concise, well organized and genuinely helpful." },
       ...history,
     ];
 
@@ -525,6 +528,95 @@
         <span class="${e.delta < 0 ? "amt-minus" : "amt-plus"}">${e.delta < 0 ? "" : "+"}${e.delta}</span>`;
       ul.appendChild(li);
     });
+  }
+
+  // ---------------- Auth (sign in / sign up) ----------------
+  async function loadUser() {
+    // Try server session first (real OAuth); fall back to local demo user
+    try {
+      const r = await fetch("/api/me");
+      if (r.ok) { const d = await r.json(); if (d.user) state.user = d.user; }
+    } catch { /* standalone */ }
+    if (!state.user) {
+      try { const u = JSON.parse(localStorage.getItem("kf_user")); if (u) state.user = u; } catch {}
+    }
+    renderAuthUI();
+  }
+
+  function renderAuthUI() {
+    const chip = $("userChip");
+    const navBtn = $("authNavBtn");
+    if (state.user) {
+      chip.hidden = false;
+      navBtn.hidden = true;
+      $("userName").textContent = state.user.name || "Account";
+      const av = $("userAvatar");
+      if (state.user.avatar) { av.src = state.user.avatar; av.style.display = ""; }
+      else { av.style.display = "none"; }
+    } else {
+      chip.hidden = true;
+      navBtn.hidden = false;
+    }
+  }
+
+  function bindAuth() {
+    $("githubBtn").addEventListener("click", () => startOAuth("github"));
+    $("googleBtn").addEventListener("click", () => startOAuth("google"));
+    $("logoutBtn").addEventListener("click", logout);
+    $("authToggle").addEventListener("click", toggleAuthMode);
+    // show OAuth error if redirected back with one
+    const note = $("authNote");
+    if (location.hash.indexOf("error=") !== -1) {
+      note.textContent = "Sign in failed. Please try again.";
+      note.className = "auth-note err";
+    }
+  }
+
+  function toggleAuthMode() {
+    state.authMode = state.authMode === "signup" ? "signin" : "signup";
+    if (state.authMode === "signup") {
+      $("authTitle").textContent = "Create your account";
+      $("authSub").innerHTML = "Sign up to get <strong>100 free credits</strong> and start creating.";
+      $("authToggleText").innerHTML = 'Already have an account? <a id="authToggle">Sign in</a>';
+    } else {
+      $("authTitle").textContent = "Welcome back";
+      $("authSub").innerHTML = "Sign in to continue to your workspace.";
+      $("authToggleText").innerHTML = "New here? <a id=\"authToggle\">Create an account</a>";
+    }
+    // re-bind toggle (innerHTML replaced the element)
+    $("authToggle").addEventListener("click", toggleAuthMode);
+  }
+
+  function startOAuth(provider) {
+    const cfg = state.serverCfg;
+    const available = cfg && cfg.authProviders && cfg.authProviders[provider];
+    if (available) {
+      // Real OAuth via backend
+      window.location.href = "/auth/" + provider;
+    } else {
+      // Demo mode (offline / no credentials): create a local account, no error
+      const demoUser = {
+        id: provider + "_demo",
+        name: provider === "github" ? "GitHub User" : "Google User",
+        avatar: "",
+        provider: provider,
+        demo: true,
+      };
+      state.user = demoUser;
+      localStorage.setItem("kf_user", JSON.stringify(demoUser));
+      renderAuthUI();
+      toast(`Signed in with ${provider === "github" ? "GitHub" : "Google"} (demo).`, "ok");
+      go("account");
+    }
+  }
+
+  async function logout() {
+    try { await fetch("/auth/logout", { method: "POST" }); } catch {}
+    localStorage.removeItem("kf_user");
+    state.user = null;
+    renderAuthUI();
+    toast("Signed out.", "ok");
+    go("home");
   }
 
   // ---------------- Helpers ----------------

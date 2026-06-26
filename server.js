@@ -45,7 +45,36 @@ const CFG = {
   openaiKey: process.env.OPENAI_API_KEY || "",
   razorpayKeyId: process.env.RAZORPAY_KEY_ID || "",
   razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || "",
+  githubId: process.env.GITHUB_CLIENT_ID || "",
+  githubSecret: process.env.GITHUB_CLIENT_SECRET || "",
+  googleId: process.env.GOOGLE_CLIENT_ID || "",
+  googleSecret: process.env.GOOGLE_CLIENT_SECRET || "",
+  authSecret: process.env.AUTH_SECRET || "kingfuryai-dev-secret-change-me",
+  baseUrl: process.env.BASE_URL || ("http://localhost:" + (process.env.PORT || 3000)),
 };
+
+// ---- Lightweight signed-cookie session helpers (no dependency) ---------
+function sign(data) { return crypto.createHmac("sha256", CFG.authSecret).update(data).digest("base64url"); }
+function makeToken(payload) {
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  return body + "." + sign(body);
+}
+function readToken(token) {
+  if (!token) return null;
+  const [body, sig] = String(token).split(".");
+  if (!body || !sig || sign(body) !== sig) return null;
+  try { return JSON.parse(Buffer.from(body, "base64url").toString()); } catch { return null; }
+}
+function parseCookies(req) {
+  const out = {}; const h = req.headers.cookie || "";
+  h.split(";").forEach((c) => { const i = c.indexOf("="); if (i > 0) out[c.slice(0, i).trim()] = decodeURIComponent(c.slice(i + 1).trim()); });
+  return out;
+}
+function setSession(res, user) {
+  const token = makeToken({ u: user, iat: Date.now() });
+  res.setHeader("Set-Cookie", `kf_session=${token}; HttpOnly; Path=/; Max-Age=2592000; SameSite=Lax`);
+}
+function getSession(req) { const c = parseCookies(req); const s = readToken(c.kf_session); return s ? s.u : null; }
 
 // ---- AI model catalogue (NVIDIA, OpenAI-compatible API) ----------------
 // Friendly id -> { label, slug, tier }. Only allow-listed models are accepted.
@@ -74,6 +103,10 @@ app.get("/api/config", (req, res) => {
     aiProvider: CFG.nvidiaKey ? "nvidia" : (CFG.openaiKey ? "openai" : "free"),
     models: Object.entries(MODELS).map(([id, m]) => ({ id, label: m.label, tier: m.tier })),
     defaultModel: PREMIUM_MODEL,
+    authProviders: {
+      github: Boolean(CFG.githubId && CFG.githubSecret),
+      google: Boolean(CFG.googleId && CFG.googleSecret),
+    },
     plans: PLANS,
   });
 });
@@ -199,11 +232,89 @@ app.post("/api/razorpay/verify", (req, res) => {
   }
 });
 
+// ---- Auth: GitHub OAuth ------------------------------------------------
+app.get("/auth/github", (req, res) => {
+  if (!CFG.githubId || !CFG.githubSecret) return res.status(503).send("GitHub OAuth not configured");
+  const state = makeToken({ p: "github", t: Date.now() });
+  const url = "https://github.com/login/oauth/authorize" +
+    "?client_id=" + encodeURIComponent(CFG.githubId) +
+    "&redirect_uri=" + encodeURIComponent(CFG.baseUrl + "/auth/github/callback") +
+    "&scope=" + encodeURIComponent("read:user user:email") +
+    "&state=" + encodeURIComponent(state);
+  res.redirect(url);
+});
+app.get("/auth/github/callback", async (req, res) => {
+  try {
+    const { code, state } = req.query;
+    if (!readToken(state)) throw new Error("Invalid state");
+    const tr = await fetch("https://github.com/login/oauth/access_token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ client_id: CFG.githubId, client_secret: CFG.githubSecret, code, redirect_uri: CFG.baseUrl + "/auth/github/callback" }),
+    });
+    const td = await tr.json();
+    if (!td.access_token) throw new Error("No access token");
+    const ur = await fetch("https://api.github.com/user", {
+      headers: { Authorization: "Bearer " + td.access_token, "User-Agent": "KingFuryAI", Accept: "application/vnd.github+json" },
+    });
+    const gh = await ur.json();
+    setSession(res, { id: "gh_" + gh.id, name: gh.name || gh.login, avatar: gh.avatar_url || "", provider: "github", login: gh.login });
+    res.redirect("/#account");
+  } catch (e) {
+    console.error("github oauth:", e.message);
+    res.redirect("/#auth?error=github");
+  }
+});
+
+// ---- Auth: Google OAuth ------------------------------------------------
+app.get("/auth/google", (req, res) => {
+  if (!CFG.googleId || !CFG.googleSecret) return res.status(503).send("Google OAuth not configured");
+  const state = makeToken({ p: "google", t: Date.now() });
+  const url = "https://accounts.google.com/o/oauth2/v2/auth" +
+    "?response_type=code" +
+    "&client_id=" + encodeURIComponent(CFG.googleId) +
+    "&redirect_uri=" + encodeURIComponent(CFG.baseUrl + "/auth/google/callback") +
+    "&scope=" + encodeURIComponent("openid email profile") +
+    "&state=" + encodeURIComponent(state);
+  res.redirect(url);
+});
+app.get("/auth/google/callback", async (req, res) => {
+  try {
+    const { code, state } = req.query;
+    if (!readToken(state)) throw new Error("Invalid state");
+    const body = new URLSearchParams({
+      code, client_id: CFG.googleId, client_secret: CFG.googleSecret,
+      redirect_uri: CFG.baseUrl + "/auth/google/callback", grant_type: "authorization_code",
+    });
+    const tr = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body,
+    });
+    const td = await tr.json();
+    if (!td.access_token) throw new Error("No access token");
+    const ur = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", { headers: { Authorization: "Bearer " + td.access_token } });
+    const g = await ur.json();
+    setSession(res, { id: "go_" + g.id, name: g.name || g.email, avatar: g.picture || "", provider: "google", email: g.email });
+    res.redirect("/#account");
+  } catch (e) {
+    console.error("google oauth:", e.message);
+    res.redirect("/#auth?error=google");
+  }
+});
+
+// ---- Auth: session info & logout ---------------------------------------
+app.get("/api/me", (req, res) => res.json({ user: getSession(req) }));
+app.post("/auth/logout", (req, res) => {
+  res.setHeader("Set-Cookie", "kf_session=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax");
+  res.json({ ok: true });
+});
+
 app.get("/healthz", (req, res) => res.json({ ok: true }));
 
 app.listen(PORT, () => {
   const provider = CFG.nvidiaKey ? "NVIDIA (top models)" : (CFG.openaiKey ? "OpenAI" : "free fallback only");
-  console.log(`KingFuryAI server running on http://localhost:${PORT}`);
+  const auth = [CFG.githubId && "GitHub", CFG.googleId && "Google"].filter(Boolean).join(", ") || "demo only";
+  console.log(`KingFuryAI server running on ${CFG.baseUrl}`);
   console.log(`  payments: ${CFG.razorpayKeyId ? "configured" : "NOT configured"}`);
   console.log(`  AI provider: ${provider}`);
+  console.log(`  auth: ${auth}`);
 });
